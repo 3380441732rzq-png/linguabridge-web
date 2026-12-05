@@ -528,63 +528,69 @@ function startAsr() {
   }
   try { recognition = new SR(); } catch (e) { return; }
   recognition.lang = myLang === 'zh' ? 'zh-CN' : 'en-US';
-  recognition.continuous = true;
+  // 等一句话说完(停顿)再翻译整句:continuous=false,识别到停顿即结束会话,
+  // onend 里把整句作为一条字幕翻译,绝不分段重复。
+  recognition.continuous = false;
   recognition.interimResults = true;
-  // 去重:Chrome 连续识别的 results 是累积的,同一句话会反复出现在后续
-  // final 里。只取"上次已发文本之后的新增部分",一句话绝不翻译两遍。
-  let lastSentFinal = '';
-  let curSeq = 0;
+  let pendingFinal = '';
+  let lastTranslated = '';
+
+  const processSentence = (text) => {
+    const t = text.trim();
+    if (!t) return;
+    // 防重复:与上一句相同、或互为前缀(会话重启重发)都跳过
+    if (t === lastTranslated) return;
+    if (lastTranslated &&
+        (t.startsWith(lastTranslated) || lastTranslated.startsWith(t))) return;
+    lastTranslated = t;
+    seq += 1;
+    const curSeq = seq;
+    sendCaption('update', t, '');
+    addCaption(myUserId + '_' + curSeq, myUserId, t, '', false);
+    const ctrl = new AbortController();
+    let lastSend = 0;
+    translateStream(t, (partial) => {
+      const now = Date.now();
+      if (now - lastSend < 300) return; // 300ms 节流
+      lastSend = now;
+      if (seq === curSeq) sendCaption('update', t, partial);
+      updateCaption(myUserId + '_' + curSeq, t, partial, false);
+    }, ctrl.signal).then((fullT) => {
+      sendCaption('final', t, fullT);
+      updateCaption(myUserId + '_' + curSeq, t, fullT, true);
+    }).catch(() => {
+      sendCaption('final', t, '');
+      updateCaption(myUserId + '_' + curSeq, t, '', true);
+    });
+  };
 
   recognition.onresult = (ev) => {
-    let finalAll = '', interim = '';
+    let finalText = '', interim = '';
     for (let i = 0; i < ev.results.length; i++) {
       const r = ev.results[i];
-      if (r.isFinal) finalAll += r[0].transcript; else interim += r[0].transcript;
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
     }
-    const full = finalAll.trim();
-    if (full) {
-      let newText = '';
-      if (lastSentFinal && full.startsWith(lastSentFinal)) {
-        newText = full.slice(lastSentFinal.length).trim();
-      } else {
-        newText = full;
-      }
-      lastSentFinal = full;
-      if (!newText) return;
-      seq += 1;
-      curSeq = seq;
-      sendCaption('update', newText, '');
-      addCaption(myUserId + '_' + curSeq, myUserId, newText, '', false);
-      const ctrl = new AbortController();
-      let lastSend = 0;
-      translateStream(newText, (partial) => {
-        const now = Date.now();
-        if (now - lastSend < 300) return; // 300ms 节流
-        lastSend = now;
-        if (seq === curSeq) sendCaption('update', newText, partial);
-        updateCaption(myUserId + '_' + curSeq, newText, partial, false);
-      }, ctrl.signal).then((fullT) => {
-        sendCaption('final', newText, fullT);
-        updateCaption(myUserId + '_' + curSeq, newText, fullT, true);
-      }).catch(() => {
-        sendCaption('final', newText, '');
-        updateCaption(myUserId + '_' + curSeq, newText, '', true);
-      });
-    } else if (interim) {
+    if (finalText) pendingFinal = finalText;
+    if (interim) {
       $('asrHint').hidden = false;
       $('asrHint').textContent = '识别中: ' + interim;
     }
   };
   recognition.onerror = (ev) => {
     if (ev.error === 'not-allowed') {
+      recognizing = false;
       $('asrHint').hidden = false;
       $('asrHint').textContent = '语音识别被拒绝(可能需重新授权麦克风)';
     }
   };
   recognition.onend = () => {
-    lastSentFinal = ''; // 识别会话重启后累积清零
+    // 一句说完:整句翻译一次
+    if (pendingFinal) {
+      processSentence(pendingFinal);
+      pendingFinal = '';
+    }
     if (recognizing && inCall) {
-      try { recognition.start(); } catch (e) { /* 连续识别重启 */ }
+      try { recognition.start(); } catch (e) { /* 重新开始听下一句 */ }
     }
   };
   recognizing = true;
