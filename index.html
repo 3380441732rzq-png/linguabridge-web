@@ -40,7 +40,7 @@
     display: none; flex-direction: column; background: #1c1f26;
   }
   #callScreen.active { display: flex; }
-  #stage { position: relative; flex: 1; background: #000; overflow: hidden; }
+  #stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
   /* SDK 渲染容器:铺满整个 stage */
   #remoteArea { position: absolute; inset: 0; }
   #remoteArea video, #remoteArea canvas, #remoteArea .trtc-player {
@@ -76,16 +76,54 @@
     padding: 7px 12px; border: 0; border-radius: 16px;
     background: rgba(0,0,0,.55); color: #fff; font-size: 12px; cursor: pointer;
   }
-  /* 字幕:底部,控制条上方 */
+  /* 字幕区:与视频上下分开,视频在上占最大,字幕在下可滚动;高度可调 */
+  #capDrag {
+    flex-shrink: 0; height: 8px; background: #101317; cursor: ns-resize;
+    touch-action: none;
+  }
+  #captionPanel {
+    flex-shrink: 0; height: 32%; min-height: 140px;
+    display: flex; flex-direction: column;
+    background: #15181d; border-top: 1px solid #2b3037;
+  }
+  #captionTop {
+    display: flex; align-items: center; padding: 5px 10px 2px; flex-shrink: 0;
+  }
+  #captionTitle { font-size: 11px; color: #7a8088; flex: 1; }
+  #capSetBtn {
+    background: none; border: 0; color: #9aa0a6; font-size: 14px; cursor: pointer;
+  }
+  #capSetRow {
+    display: flex; align-items: center; gap: 6px; padding: 2px 10px 4px; flex-shrink: 0;
+  }
+  .sbtn {
+    background: #2a2f36; color: #e8eaed; border: 0; border-radius: 6px;
+    padding: 2px 9px; font-size: 13px; cursor: pointer;
+  }
+  #capFontVal { color: #e8eaed; font-size: 13px; min-width: 18px; text-align: center; }
+  .ssep { flex: 1; }
+  .sw {
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3);
+    cursor: pointer; margin-right: 4px;
+  }
   #captions {
-    position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6;
-    display: flex; flex-direction: column-reverse; gap: 6px; pointer-events: none;
+    flex: 1; overflow-y: auto; padding: 2px 12px 10px;
+    display: flex; flex-direction: column; gap: 6px;
   }
-  .cap {
-    background: rgba(0,0,0,.55); border-radius: 10px; padding: 7px 12px;
+  /* 气泡:我=右,对方=左;颜色可调(CSS 变量) */
+  :root {
+    --cap-t: 16px;      /* 译文字号 */
+    --me-bg: #00897b;   /* 我的气泡背景 */
+    --peer-bg: #455a64; /* 对方气泡背景 */
   }
-  .cap .t { color: #4db6ac; font-size: 16px; font-weight: 600; line-height: 1.35; }
-  .cap .s { color: rgba(255,255,255,.62); font-size: 12.5px; line-height: 1.3; margin-top: 2px; }
+  .bub {
+    max-width: 85%; padding: 7px 12px; border-radius: 12px;
+    align-self: flex-start; background: var(--peer-bg);
+  }
+  .bub.me { align-self: flex-end; background: var(--me-bg); }
+  .bub .who { font-size: 11px; opacity: .78; }
+  .bub .t { color: #fff; font-size: var(--cap-t); font-weight: 600; line-height: 1.35; }
+  .bub .s { color: rgba(255,255,255,.66); font-size: calc(var(--cap-t) * 0.78); line-height: 1.3; margin-top: 2px; }
   /* 控制条(与 App 一致的三个圆钮) */
   #controls {
     display: flex; justify-content: center; align-items: center; gap: 22px;
@@ -149,9 +187,26 @@
     <div id="noRemote">等待对方进入…</div>
     <div id="remoteName">对方</div>
     <div id="asrHint" hidden></div>
-    <div id="captions"></div>
     <button id="showSelf" hidden>📷 显示自己</button>
     <div id="local-video"><button id="pipClose" title="隐藏">✕</button></div>
+  </div>
+  <div id="capDrag"></div>
+  <div id="captionPanel">
+    <div id="captionTop">
+      <span id="captionTitle">翻译字幕 · 可滑动看记录</span>
+      <button id="capSetBtn" title="字幕设置">⚙️</button>
+    </div>
+    <div id="capSetRow" hidden>
+      <button class="sbtn" id="capFontMinus">A-</button>
+      <span id="capFontVal">16</span>
+      <button class="sbtn" id="capFontPlus">A+</button>
+      <span class="ssep"></span>
+      <span id="capSwatches"></span>
+      <span class="ssep"></span>
+      <button class="sbtn" id="capHMinus">▾</button>
+      <button class="sbtn" id="capHPlus">▴</button>
+    </div>
+    <div id="captions"></div>
   </div>
   <div id="controls">
     <button class="ctl" id="micBtn">🎤<br>麦克风</button>
@@ -231,7 +286,75 @@ let seq = 0;
 let recognition = null;
 let recognizing = false;
 const captionMap = new Map();   // id -> {target, speaker}
-const shown = [];               // 最近字幕元素列表
+const MAX_CAPTIONS = 200;
+
+/* ---------- 字幕设置:字号/配色/区域大小(可持久化) ---------- */
+const CAP_THEMES = [
+  ['#00897b', '#455a64'],
+  ['#1e88e5', '#6d4c41'],
+  ['#8e24aa', '#546e7a'],
+  ['#e53935', '#37474f'],
+  ['#f9a825', '#283593'],
+  ['#00acc1', '#5d4037'],
+];
+let capCfg = { t: 16, me: '#00897b', peer: '#455a64', h: 32 };
+function loadCapCfg() {
+  try {
+    const s = localStorage.getItem('lbCapCfg');
+    if (s) capCfg = Object.assign(capCfg, JSON.parse(s));
+  } catch (e) {}
+}
+function saveCapCfg() {
+  try { localStorage.setItem('lbCapCfg', JSON.stringify(capCfg)); } catch (e) {}
+}
+function applyCapCfg() {
+  document.documentElement.style.setProperty('--cap-t', capCfg.t + 'px');
+  document.documentElement.style.setProperty('--me-bg', capCfg.me);
+  document.documentElement.style.setProperty('--peer-bg', capCfg.peer);
+  $('captionPanel').style.height = capCfg.h + '%';
+  $('capFontVal').textContent = capCfg.t;
+}
+function buildSwatches() {
+  const box = $('capSwatches');
+  CAP_THEMES.forEach((pair) => {
+    const b = document.createElement('button');
+    b.className = 'sw';
+    b.title = '我的气泡配色';
+    b.style.background = pair[0];
+    b.onclick = () => {
+      capCfg.me = pair[0]; capCfg.peer = pair[1];
+      applyCapCfg(); saveCapCfg();
+    };
+    box.appendChild(b);
+  });
+}
+$('capSetBtn').onclick = () => { $('capSetRow').hidden = !$('capSetRow').hidden; };
+$('capFontMinus').onclick = () => { capCfg.t = Math.max(12, capCfg.t - 2); applyCapCfg(); saveCapCfg(); };
+$('capFontPlus').onclick = () => { capCfg.t = Math.min(26, capCfg.t + 2); applyCapCfg(); saveCapCfg(); };
+$('capHMinus').onclick = () => { capCfg.h = Math.max(20, capCfg.h - 6); applyCapCfg(); saveCapCfg(); };
+$('capHPlus').onclick = () => { capCfg.h = Math.min(60, capCfg.h + 6); applyCapCfg(); saveCapCfg(); };
+(function () {
+  // 拖动视频与字幕之间的分隔条,直接调节字幕区高度
+  const drag = $('capDrag');
+  let dragging = false;
+  drag.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    try { drag.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  drag.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const rect = $('callScreen').getBoundingClientRect();
+    const h = Math.max(20, Math.min(60,
+      Math.round((rect.bottom - e.clientY) / rect.height * 100)));
+    capCfg.h = h; applyCapCfg(); saveCapCfg();
+  });
+  const end = () => { dragging = false; };
+  drag.addEventListener('pointerup', end);
+  drag.addEventListener('pointercancel', end);
+})();
+loadCapCfg();
+buildSwatches();
+applyCapCfg();
 
 /* ---------- UserSig(与 App 同一算法) ---------- */
 function base64FromBytes(bytes) {
@@ -293,28 +416,42 @@ function onRemoteCaption(msg) {
 }
 function capHtml(id, source, target) {
   const speaker = id.split('_')[0];
-  const label = speaker === myUserId ? '我' : '对方';
-  return '<div class="t">' + escapeHtml(label) + ' · ' + escapeHtml(target || '…') + '</div>' +
+  const mine = speaker === myUserId;
+  const label = mine ? '我' : '对方';
+  return '<div class="who">' + label + '</div>' +
+    '<div class="t">' + escapeHtml(target || '…') + '</div>' +
     (source ? '<div class="s">' + escapeHtml(source) + '</div>' : '');
+}
+function scrollCaptionsToBottom() {
+  const list = $('captions');
+  // 用户停在底部附近才自动跟随;往上翻看历史时不打扰
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
+    list.scrollTop = list.scrollHeight;
+  }
 }
 function addCaption(id, speaker, source, target, isFinal) {
   const el = document.createElement('div');
-  el.className = 'cap';
+  el.className = 'bub' + (id.split('_')[0] === myUserId ? ' me' : '');
   el.dataset.id = id;
   el.innerHTML = capHtml(id, source, target);
-  $('captions').prepend(el);
-  shown.unshift(el);
-  while (shown.length > 6) shown.pop().remove();
+  $('captions').appendChild(el);
+  while ($('captions').children.length > MAX_CAPTIONS) {
+    $('captions').firstChild.remove();
+  }
+  scrollCaptionsToBottom();
 }
 function updateCaption(id, source, target, isFinal) {
-  for (const el of shown) {
-    if (el.dataset.id === id) {
-      el.innerHTML = capHtml(id, source, target);
-      return;
-    }
+  let el = null;
+  for (const c of $('captions').children) {
+    if (c.dataset.id === id) { el = c; break; }
   }
-  const m = captionMap.get(id);
-  addCaption(id, m ? m.speaker : id, source, target, isFinal);
+  if (!el) {
+    const m = captionMap.get(id);
+    addCaption(id, m ? m.speaker : id, source, target, isFinal);
+    return;
+  }
+  el.innerHTML = capHtml(id, source, target);
+  scrollCaptionsToBottom();
 }
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
@@ -373,38 +510,45 @@ function startAsr() {
   recognition.lang = myLang === 'zh' ? 'zh-CN' : 'en-US';
   recognition.continuous = true;
   recognition.interimResults = true;
-  let currentText = '';
+  // 去重:Chrome 连续识别的 results 是累积的,同一句话会反复出现在后续
+  // final 里。只取"上次已发文本之后的新增部分",一句话绝不翻译两遍。
+  let lastSentFinal = '';
   let curSeq = 0;
 
   recognition.onresult = (ev) => {
-    let finalText = '', interim = '';
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+    let finalAll = '', interim = '';
+    for (let i = 0; i < ev.results.length; i++) {
       const r = ev.results[i];
-      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      if (r.isFinal) finalAll += r[0].transcript; else interim += r[0].transcript;
     }
-    if (finalText) {
-      currentText = (currentText + ' ' + finalText).trim();
-      if (!currentText) return;
+    const full = finalAll.trim();
+    if (full) {
+      let newText = '';
+      if (lastSentFinal && full.startsWith(lastSentFinal)) {
+        newText = full.slice(lastSentFinal.length).trim();
+      } else {
+        newText = full;
+      }
+      lastSentFinal = full;
+      if (!newText) return;
       seq += 1;
       curSeq = seq;
-      const text = currentText;
-      currentText = '';
-      sendCaption('update', text, '');
-      addCaption(myUserId + '_' + curSeq, myUserId, text, '', false);
+      sendCaption('update', newText, '');
+      addCaption(myUserId + '_' + curSeq, myUserId, newText, '', false);
       const ctrl = new AbortController();
       let lastSend = 0;
-      translateStream(text, (partial) => {
+      translateStream(newText, (partial) => {
         const now = Date.now();
         if (now - lastSend < 300) return; // 300ms 节流
         lastSend = now;
-        if (seq === curSeq) sendCaption('update', text, partial);
-        updateCaption(myUserId + '_' + curSeq, text, partial, false);
-      }, ctrl.signal).then((full) => {
-        sendCaption('final', text, full);
-        updateCaption(myUserId + '_' + curSeq, text, full, true);
+        if (seq === curSeq) sendCaption('update', newText, partial);
+        updateCaption(myUserId + '_' + curSeq, newText, partial, false);
+      }, ctrl.signal).then((fullT) => {
+        sendCaption('final', newText, fullT);
+        updateCaption(myUserId + '_' + curSeq, newText, fullT, true);
       }).catch(() => {
-        sendCaption('final', text, '');
-        updateCaption(myUserId + '_' + curSeq, text, '', true);
+        sendCaption('final', newText, '');
+        updateCaption(myUserId + '_' + curSeq, newText, '', true);
       });
     } else if (interim) {
       $('asrHint').hidden = false;
@@ -418,6 +562,7 @@ function startAsr() {
     }
   };
   recognition.onend = () => {
+    lastSentFinal = ''; // 识别会话重启后累积清零
     if (recognizing && inCall) {
       try { recognition.start(); } catch (e) { /* 连续识别重启 */ }
     }
