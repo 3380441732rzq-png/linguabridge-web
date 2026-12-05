@@ -403,10 +403,27 @@ $('unlockBtn').addEventListener('click', async () => {
     $('lockErr').textContent = t('errBad');
     return;
   }
+  // 同一标签页会话内记住解锁(重连刷新时免输密码;关标签页即失效)
+  try {
+    sessionStorage.setItem('lbUnlocked', '1');
+    sessionStorage.setItem('lbPw', pw);
+  } catch (e) {}
   $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
   $('pw').value = '';
 });
+// 页面刷新后若已解锁过(同一会话),直接从加密包恢复密钥,免输密码
+(async function autoUnlock() {
+  let unlocked = false;
+  try { unlocked = sessionStorage.getItem('lbUnlocked') === '1'; } catch (e) {}
+  if (!unlocked) return;
+  try {
+    // 密码存在 sessionStorage 里(同标签页会话内有效),供重连刷新使用
+    await unlockKeys(sessionStorage.getItem('lbPw') || '');
+  } catch (e) { return; }
+  $('lockScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+})();
 $('pw').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') $('unlockBtn').click();
 });
@@ -915,6 +932,15 @@ $('joinBtn').addEventListener('click', async () => {
       trtc.startRemoteVideo({ userId, streamType, view: 'remoteArea' }).catch(() => {});
     });
     trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
+    // 连接状态变化:断线只提示重连,绝不自动挂断
+    trtc.on(TRTC.EVENT.CONNECTION_STATE_CHANGED, (ev) => {
+      if (ev.state === 'DISCONNECTED' && inCall) {
+        showReconnectOverlay();
+      }
+      if (ev.state === 'CONNECTED' && inCall) {
+        hideReconnectOverlay();
+      }
+    });
     trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
       $('remoteName').textContent = t('peerLeft');
       $('noRemote').style.display = 'flex';
@@ -937,6 +963,7 @@ $('joinBtn').addEventListener('click', async () => {
     $('callScreen').classList.add('active');
     initPip();
     startAsr();
+    requestWakeLock();
   } catch (e) {
     console.error(e);
     $('joinErr').textContent = t('errJoin') + (e && e.message ? e.message : e) + t('errJoinHint');
@@ -1002,11 +1029,46 @@ $('qBtn').addEventListener('click', async () => {
     } catch (e2) { console.warn('restart local video failed', e2); }
   }
 });
+function showReconnectOverlay() {
+  let ov = document.getElementById('reconnOverlay');
+  if (ov) { ov.style.display = 'flex'; return; }
+  ov = document.createElement('div');
+  ov.id = 'reconnOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.75);' +
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;';
+  ov.innerHTML =
+    '<div style="color:#fff;font-size:16px;">网络断开,通话未结束</div>' +
+    '<button id="reconnBtn" style="background:#00897b;color:#fff;border:0;' +
+    'border-radius:22px;padding:10px 26px;font-size:15px;">重新连接</button>' +
+    '<button id="reconnLeave" style="background:#c62828;color:#fff;border:0;' +
+    'border-radius:22px;padding:10px 26px;font-size:15px;">挂断</button>';
+  document.body.appendChild(ov);
+  ov.querySelector('#reconnBtn').addEventListener('click', () => location.reload());
+  ov.querySelector('#reconnLeave').addEventListener('click', () => $('leaveBtn').click());
+}
+function hideReconnectOverlay() {
+  const ov = document.getElementById('reconnOverlay');
+  if (ov) ov.style.display = 'none';
+}
+
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && inCall) requestWakeLock();
+});
 $('leaveBtn').addEventListener('click', async () => {
   inCall = false;
   recognizing = false;
   abortSpec();
   if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
   if (recognition) { try { recognition.stop(); } catch (e) {} }
   if (trtc) {
     try { await trtc.exitRoom(); } catch (e) {}
