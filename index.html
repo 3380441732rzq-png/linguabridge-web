@@ -43,6 +43,11 @@
   .btn:disabled { opacity: .5; }
   .err { color: #ff8a80; font-size: 13px; margin-top: 10px; min-height: 18px; }
   .tip { margin-top: 26px; color: #6b7075; font-size: 12px; }
+  .langbar { display: flex; justify-content: flex-end; margin-bottom: -14px; }
+  .langbar button {
+    background: #262b33; color: #9aa0a6; border: 1px solid #3c4043;
+    border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer;
+  }
   /* ---- 通话页(与 App 端一致:远端全屏、本地小窗、底部字幕+控制条) ---- */
   #callScreen {
     height: 100vh; height: 100dvh;
@@ -166,13 +171,14 @@
 
 <!-- 访问密码页 -->
 <div class="screen active" id="lockScreen">
-  <h1>🔒 语桥 · 网页版</h1>
-  <div class="sub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
-  <label for="pw">访问密码</label>
+  <div class="langbar"><button id="langToggle1">EN</button></div>
+  <h1 id="lockTitle">🔒 语桥 · 网页版</h1>
+  <div class="sub" id="lockSub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
+  <label for="pw" id="pwLabel">访问密码</label>
   <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
   <div class="err" id="lockErr"></div>
   <button class="btn" id="unlockBtn">解锁</button>
-  <div class="tip">
+  <div class="tip" id="lockTip">
     密码错误将无法使用此页面。<br>
     解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。
   </div>
@@ -180,20 +186,21 @@
 
 <!-- 加入页 -->
 <div class="screen" id="joinScreen">
-  <h1>语桥 · 网页版通话</h1>
-  <div class="sub">与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。</div>
-  <label for="room">房间号(数字,与对方一致)</label>
+  <div class="langbar"><button id="langToggle2">EN</button></div>
+  <h1 id="joinTitle">语桥 · 网页版通话</h1>
+  <div class="sub" id="joinSub">与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。</div>
+  <label for="room" id="roomLabel">房间号(数字,与对方一致)</label>
   <input id="room" type="number" placeholder="例如 8888" value="8888">
-  <label for="name">昵称</label>
+  <label for="name" id="nameLabel">昵称</label>
   <input id="name" type="text" placeholder="例如 bob" maxlength="20" value="bob">
-  <label for="lang">我的语言</label>
+  <label for="lang" id="langLabel">我的语言</label>
   <select id="lang">
     <option value="zh">中文</option>
     <option value="en">English</option>
   </select>
   <div class="err" id="joinErr"></div>
   <button class="btn" id="joinBtn">进入房间</button>
-  <div class="tip">
+  <div class="tip" id="joinTip">
     进入后需允许浏览器使用摄像头/麦克风。<br>
     语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持
     (识别不了时不影响看对方字幕)。
@@ -204,10 +211,10 @@
 <div class="screen" id="callScreen">
   <div id="stage">
     <div id="remoteArea"></div>
-    <div id="noRemote"><i class="mi">person_outline</i><div>等待对方加入…</div></div>
+    <div id="noRemote"><i class="mi">person_outline</i><div id="noRemoteText">等待对方加入…</div></div>
     <div id="remoteName">对方</div>
     <div id="asrHint" hidden></div>
-    <button id="showSelf" hidden>📷 显示自己</button>
+    <button id="showSelf" hidden>📷 <span id="showSelfLabel">显示自己</span></button>
     <div id="local-video"><button id="pipClose" title="隐藏">✕</button></div>
   </div>
   <div id="capDrag"></div>
@@ -229,11 +236,11 @@
     <div id="captions"></div>
   </div>
   <div id="controls">
-    <button class="ctl" id="micBtn"><span class="circle"><i class="mi" id="micIcon">mic</i></span><span>麦克风</span></button>
-    <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span>摄像头</span></button>
-    <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span>翻转</span></button>
+    <button class="ctl" id="micBtn"><span class="circle"><i class="mi" id="micIcon">mic</i></span><span id="micLabel">麦克风</span></button>
+    <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span id="camLabel">摄像头</span></button>
+    <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span id="flipLabel">翻转</span></button>
     <button class="ctl" id="qBtn"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">超清</span></button>
-    <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span>挂断</span></button>
+    <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span id="leaveLabel">挂断</span></button>
   </div>
 </div>
 
@@ -252,6 +259,112 @@ const CMD_CAPTION = 1;
 let SDK_APP_ID = 0;
 let SECRET_KEY = '';
 let DEEPSEEK_KEY = '';
+
+/* ---------- 界面语言(中文/English 可切换) ---------- */
+const UI = {
+  zh: {
+    lockTitle: '🔒 语桥 · 网页版',
+    lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
+    pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
+    errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
+    lockTip: '密码错误将无法使用此页面。解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。',
+    joinTitle: '语桥 · 网页版通话',
+    joinSub: '与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。',
+    roomLabel: '房间号(数字,与对方一致)', nameLabel: '昵称', langLabel: '我的语言',
+    join: '进入房间', joining: '进入中…',
+    errRoom: '房间号需为 1~4294967294 的数字', errName: '请填写昵称',
+    errJoin: '进房失败: ', errJoinHint: '(检查网络/房间号,若对方是 App 请确认其已进同一房间)',
+    joinTip: '进入后需允许浏览器使用摄像头/麦克风。语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持(识别不了时不影响看对方字幕)。',
+    waiting: '等待对方加入…', peer: '对方', peerLeft: '对方已离开',
+    me: '我', live: '我 · 实时翻译',
+    capTitle: '翻译字幕 · 可滑动看记录', capSet: '字幕设置',
+    mic: '麦克风', cam: '摄像头', flip: '翻转', hangup: '挂断', showSelf: '显示自己',
+    ql: ['标清', '高清', '超清'],
+    asrUnsupported: '此浏览器不支持语音识别(不影响通话与看对方字幕)',
+    asrDenied: '语音识别被拒绝(可能需重新授权麦克风)',
+    recognizing: '识别中: ', translating: '翻译中', failedSuffix: '(原文 · 翻译失败)',
+    toggleLabel: 'EN',
+  },
+  en: {
+    lockTitle: '🔒 LinguaBridge Web',
+    lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
+    pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
+    errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
+    lockTip: 'A wrong password makes this page unusable. Keys are decrypted only in local memory after unlock; the page itself contains no plaintext keys.',
+    joinTitle: 'LinguaBridge Web Call',
+    joinSub: 'Interoperates with the Android app in the same room, with real-time translated captions. No installation needed.',
+    roomLabel: 'Room number (same as the other side)', nameLabel: 'Nickname', langLabel: 'My language',
+    join: 'Join Room', joining: 'Joining…',
+    errRoom: 'Room number must be a number from 1 to 4294967294', errName: 'Please enter a nickname',
+    errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
+    joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
+    waiting: 'Waiting for the other side…', peer: 'Peer', peerLeft: 'Peer has left',
+    me: 'Me', live: 'Me · Live translate',
+    capTitle: 'Captions · scroll for history', capSet: 'Caption settings',
+    mic: 'Mic', cam: 'Camera', flip: 'Flip', hangup: 'Hang up', showSelf: 'Show me',
+    ql: ['Low', 'HD', 'FHD'],
+    asrUnsupported: 'Speech recognition is not supported in this browser (calls and captions from the other side still work)',
+    asrDenied: 'Speech recognition denied (microphone permission may need re-granting)',
+    recognizing: 'Listening: ', translating: 'Translating', failedSuffix: '(original · translation failed)',
+    toggleLabel: '中文',
+  },
+};
+let uiLang = 'zh';
+function t(k) { return (UI[uiLang] && UI[uiLang][k] != null) ? UI[uiLang][k] : k; }
+function loadUiLang() {
+  try {
+    const s = localStorage.getItem('lbUiLang');
+    if (s === 'en' || s === 'zh') uiLang = s;
+  } catch (e) {}
+}
+function saveUiLang() {
+  try { localStorage.setItem('lbUiLang', uiLang); } catch (e) {}
+}
+function applyUiLang() {
+  document.title = t('joinTitle');
+  $('lockTitle').textContent = t('lockTitle');
+  $('lockSub').textContent = t('lockSub');
+  $('pwLabel').textContent = t('pwLabel');
+  $('pw').placeholder = t('pwPh');
+  $('unlockBtn').textContent = t('unlock');
+  $('lockTip').textContent = t('lockTip');
+  $('joinTitle').textContent = t('joinTitle');
+  $('joinSub').textContent = t('joinSub');
+  $('roomLabel').textContent = t('roomLabel');
+  $('nameLabel').textContent = t('nameLabel');
+  $('langLabel').textContent = t('langLabel');
+  $('joinBtn').textContent = inCall ? t('joining') : t('join');
+  $('joinTip').textContent = t('joinTip');
+  $('noRemoteText').textContent = t('waiting');
+  if ($('remoteName').textContent === UI.zh.peer ||
+      $('remoteName').textContent === UI.en.peer) {
+    $('remoteName').textContent = t('peer');
+  }
+  if ($('remoteName').textContent === UI.zh.peerLeft ||
+      $('remoteName').textContent === UI.en.peerLeft) {
+    $('remoteName').textContent = t('peerLeft');
+  }
+  $('captionTitle').textContent = t('capTitle');
+  $('capSetBtn').title = t('capSet');
+  $('micLabel').textContent = t('mic');
+  $('camLabel').textContent = t('cam');
+  $('flipLabel').textContent = t('flip');
+  $('leaveLabel').textContent = t('hangup');
+  $('showSelfLabel').textContent = t('showSelf');
+  $('qLabel').textContent = t('ql')[qIdx];
+  $('langToggle1').textContent = t('toggleLabel');
+  $('langToggle2').textContent = t('toggleLabel');
+}
+$('langToggle1').addEventListener('click', () => {
+  uiLang = uiLang === 'zh' ? 'en' : 'zh';
+  saveUiLang();
+  applyUiLang();
+});
+$('langToggle2').addEventListener('click', () => {
+  uiLang = uiLang === 'zh' ? 'en' : 'zh';
+  saveUiLang();
+  applyUiLang();
+});
 
 /* ---------- 密码解锁 ---------- */
 function b64ToBytes(b64) {
@@ -282,11 +395,11 @@ async function unlockKeys(pw) {
 }
 $('unlockBtn').addEventListener('click', async () => {
   const pw = $('pw').value.trim();
-  if (!pw) { $('lockErr').textContent = '请输入密码'; return; }
+  if (!pw) { $('lockErr').textContent = t('errEmpty'); return; }
   try {
     await unlockKeys(pw);
   } catch (e) {
-    $('lockErr').textContent = '密码错误,无法解锁';
+    $('lockErr').textContent = t('errBad');
     return;
   }
   $('lockScreen').classList.remove('active');
@@ -305,6 +418,7 @@ let micOn = true, camOn = true;
 let seq = 0;
 let recognition = null;
 let recognizing = false;
+let qIdx = 2; // 清晰度档位(applyUiLang 会用到,须在顶部声明)
 const captionMap = new Map();   // id -> {target, speaker}
 const MAX_CAPTIONS = 200;
 
@@ -375,6 +489,8 @@ $('capHPlus').onclick = () => { capCfg.h = Math.min(60, capCfg.h + 6); applyCapC
 loadCapCfg();
 buildSwatches();
 applyCapCfg();
+loadUiLang();
+applyUiLang();
 
 /* ---------- UserSig(与 App 同一算法) ---------- */
 function base64FromBytes(bytes) {
@@ -437,7 +553,7 @@ function onRemoteCaption(msg) {
 function capHtml(id, source, target) {
   const speaker = id.split('_')[0];
   const mine = speaker === myUserId;
-  const label = mine ? '我' : '对方';
+  const label = mine ? t('me') : t('peer');
   return '<div class="who">' + label + '</div>' +
     '<div class="t">' + escapeHtml(target || '…') + '</div>' +
     (source ? '<div class="s">' + escapeHtml(source) + '</div>' : '');
@@ -523,7 +639,7 @@ function startAsr() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     $('asrHint').hidden = false;
-    $('asrHint').textContent = '此浏览器不支持语音识别(不影响通话与看对方字幕)';
+    $('asrHint').textContent = t('asrUnsupported');
     return;
   }
   try { recognition = new SR(); } catch (e) { return; }
@@ -534,6 +650,52 @@ function startAsr() {
   recognition.interimResults = true;
   let pendingFinal = '';
   let lastTranslated = '';
+  let spec = null; // 实时草稿翻译 { src, ctrl, onDone }
+
+  function removeDraft() {
+    const d = $('captions').querySelector('[data-id="draft"]');
+    if (d) d.remove();
+  }
+  function showDraft(partial) {
+    let d = $('captions').querySelector('[data-id="draft"]');
+    if (!d) {
+      d = document.createElement('div');
+      d.className = 'bub me';
+      d.dataset.id = 'draft';
+      d.innerHTML = '<div class="who">' + t('live') + '</div><div class="t">…</div>';
+      $('captions').appendChild(d);
+    }
+    d.querySelector('.t').textContent = partial;
+    scrollCaptionsToBottom();
+  }
+  function abortSpec() {
+    if (spec) {
+      try { spec.ctrl.abort(); } catch (e) {}
+      spec = null;
+    }
+    removeDraft();
+  }
+  // 说话过程中就翻译 interim 文本并流式显示在草稿气泡里
+  function startSpec(text) {
+    if (spec && spec.src === text) return;
+    abortSpec();
+    const ctrl = new AbortController();
+    spec = { src: text, ctrl };
+    let lastSend = 0;
+    translateStream(text, (partial) => {
+      const now = Date.now();
+      if (now - lastSend < 150) return;
+      lastSend = now;
+      showDraft(partial);
+    }, ctrl.signal).then((full) => {
+      if (spec && spec.src === text) {
+        showDraft(full);
+        const cb = spec.onDone;
+        spec = null;
+        if (cb) cb(full);
+      }
+    }).catch(() => { /* 被新草稿取代或句子已定稿 */ });
+  }
 
   const processSentence = (text) => {
     const t = text.trim();
@@ -545,22 +707,39 @@ function startAsr() {
     lastTranslated = t;
     seq += 1;
     const curSeq = seq;
+    const id = myUserId + '_' + curSeq;
+    // 草稿翻译的原文正好是整句 → 草稿转正,不等新的翻译请求
+    if (spec && spec.src === t) {
+      spec.onDone = (full) => {
+        sendCaption('final', t, full);
+        updateCaption(id, t, full, true);
+      };
+      sendCaption('update', t, '');
+      addCaption(id, myUserId, t, '', false);
+      const d = $('captions').querySelector('[data-id="draft"]');
+      if (d) {
+        updateCaption(id, t, d.querySelector('.t').textContent, false);
+        d.remove();
+      }
+      return;
+    }
+    abortSpec();
     sendCaption('update', t, '');
-    addCaption(myUserId + '_' + curSeq, myUserId, t, '', false);
+    addCaption(id, myUserId, t, '', false);
     const ctrl = new AbortController();
     let lastSend = 0;
     translateStream(t, (partial) => {
       const now = Date.now();
-      if (now - lastSend < 300) return; // 300ms 节流
+      if (now - lastSend < 150) return; // 150ms 节流
       lastSend = now;
       if (seq === curSeq) sendCaption('update', t, partial);
-      updateCaption(myUserId + '_' + curSeq, t, partial, false);
+      updateCaption(id, t, partial, false);
     }, ctrl.signal).then((fullT) => {
       sendCaption('final', t, fullT);
-      updateCaption(myUserId + '_' + curSeq, t, fullT, true);
+      updateCaption(id, t, fullT, true);
     }).catch(() => {
       sendCaption('final', t, '');
-      updateCaption(myUserId + '_' + curSeq, t, '', true);
+      updateCaption(id, t, '', true);
     });
   };
 
@@ -573,14 +752,21 @@ function startAsr() {
     if (finalText) pendingFinal = finalText;
     if (interim) {
       $('asrHint').hidden = false;
-      $('asrHint').textContent = '识别中: ' + interim;
+      $('asrHint').textContent = t('recognizing') + interim;
+      // 实时草稿翻译:中文 6 字 / 英文 24 字符起,明显变长才重启请求
+      const it = interim.trim();
+      const minLen = myLang === 'zh' ? 6 : 24;
+      if (it.length >= minLen &&
+          (!spec || spec.src.length * 1.3 < it.length)) {
+        startSpec(it);
+      }
     }
   };
   recognition.onerror = (ev) => {
     if (ev.error === 'not-allowed') {
       recognizing = false;
       $('asrHint').hidden = false;
-      $('asrHint').textContent = '语音识别被拒绝(可能需重新授权麦克风)';
+      $('asrHint').textContent = t('asrDenied');
     }
   };
   recognition.onend = () => {
@@ -647,9 +833,9 @@ $('joinBtn').addEventListener('click', async () => {
   myLang = $('lang').value;
   $('joinErr').textContent = '';
   if (!room || room <= 0 || room > 4294967294) {
-    $('joinErr').textContent = '房间号需为 1~4294967294 的数字'; return;
+    $('joinErr').textContent = t('errRoom'); return;
   }
-  if (!name) { $('joinErr').textContent = '请填写昵称'; return; }
+  if (!name) { $('joinErr').textContent = t('errName'); return; }
   myUserId = name + '_' + Math.floor(Math.random() * 90000 + 10000);
   $('joinBtn').disabled = true;
   $('joinBtn').textContent = '进入中…';
@@ -666,7 +852,7 @@ $('joinBtn').addEventListener('click', async () => {
     });
     trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
     trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
-      $('remoteName').textContent = '对方已离开';
+      $('remoteName').textContent = t('peerLeft');
       $('noRemote').style.display = 'flex';
     });
     await trtc.enterRoom({
@@ -689,8 +875,7 @@ $('joinBtn').addEventListener('click', async () => {
     startAsr();
   } catch (e) {
     console.error(e);
-    $('joinErr').textContent = '进房失败: ' + (e && e.message ? e.message : e) +
-      '(检查网络/房间号,若对方是 App 请确认其已进同一房间)';
+    $('joinErr').textContent = t('errJoin') + (e && e.message ? e.message : e) + t('errJoinHint');
     if (trtc) { try { trtc.destroy(); } catch (x) {} trtc = null; }
   } finally {
     $('joinBtn').disabled = false;
@@ -738,11 +923,9 @@ $('flipBtn').addEventListener('click', async () => {
 });
 // 清晰度切换:标清 480p → 高清 720p → 超清 1080p 循环
 const profiles = ['480p', '720p', '1080p'];
-const qLabels = ['标清', '高清', '超清'];
-let qIdx = 2;
 $('qBtn').addEventListener('click', async () => {
   qIdx = (qIdx + 1) % profiles.length;
-  $('qLabel').textContent = qLabels[qIdx];
+  $('qLabel').textContent = t('ql')[qIdx];
   if (!trtc) return;
   try {
     await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } });
@@ -758,6 +941,7 @@ $('qBtn').addEventListener('click', async () => {
 $('leaveBtn').addEventListener('click', async () => {
   inCall = false;
   recognizing = false;
+  abortSpec();
   if (recognition) { try { recognition.stop(); } catch (e) {} }
   if (trtc) {
     try { await trtc.exitRoom(); } catch (e) {}
