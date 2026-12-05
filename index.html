@@ -635,6 +635,54 @@ async function translateStream(text, onChunk, signal) {
 }
 
 /* ---------- 语音识别(浏览器自带) ---------- */
+let spec = null; // 实时草稿翻译 { src, ctrl, onDone }
+
+function removeDraft() {
+  const d = $('captions').querySelector('[data-id="draft"]');
+  if (d) d.remove();
+}
+function showDraft(partial) {
+  let d = $('captions').querySelector('[data-id="draft"]');
+  if (!d) {
+    d = document.createElement('div');
+    d.className = 'bub me';
+    d.dataset.id = 'draft';
+    d.innerHTML = '<div class="who">' + t('live') + '</div><div class="t">…</div>';
+    $('captions').appendChild(d);
+  }
+  d.querySelector('.t').textContent = partial;
+  scrollCaptionsToBottom();
+}
+function abortSpec() {
+  if (spec) {
+    try { spec.ctrl.abort(); } catch (e) {}
+    spec = null;
+  }
+  removeDraft();
+}
+// 说话过程中就翻译 interim 文本并流式显示在草稿气泡里
+function startSpec(text) {
+  if (spec && spec.src === text) return;
+  abortSpec();
+  const ctrl = new AbortController();
+  spec = { src: text, ctrl };
+  let lastSend = 0;
+  translateStream(text, (partial) => {
+    const now = Date.now();
+    if (now - lastSend < 150) return;
+    lastSend = now;
+    showDraft(partial);
+  }, ctrl.signal).then((full) => {
+    if (spec && spec.src === text) {
+      showDraft(full);
+      const cb = spec.onDone;
+      spec = null;
+      if (cb) cb(full);
+    }
+  }).catch(() => { /* 被新草稿取代或句子已定稿 */ });
+}
+
+
 function startAsr() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
@@ -650,53 +698,6 @@ function startAsr() {
   recognition.interimResults = true;
   let pendingFinal = '';
   let lastTranslated = '';
-  let spec = null; // 实时草稿翻译 { src, ctrl, onDone }
-
-  function removeDraft() {
-    const d = $('captions').querySelector('[data-id="draft"]');
-    if (d) d.remove();
-  }
-  function showDraft(partial) {
-    let d = $('captions').querySelector('[data-id="draft"]');
-    if (!d) {
-      d = document.createElement('div');
-      d.className = 'bub me';
-      d.dataset.id = 'draft';
-      d.innerHTML = '<div class="who">' + t('live') + '</div><div class="t">…</div>';
-      $('captions').appendChild(d);
-    }
-    d.querySelector('.t').textContent = partial;
-    scrollCaptionsToBottom();
-  }
-  function abortSpec() {
-    if (spec) {
-      try { spec.ctrl.abort(); } catch (e) {}
-      spec = null;
-    }
-    removeDraft();
-  }
-  // 说话过程中就翻译 interim 文本并流式显示在草稿气泡里
-  function startSpec(text) {
-    if (spec && spec.src === text) return;
-    abortSpec();
-    const ctrl = new AbortController();
-    spec = { src: text, ctrl };
-    let lastSend = 0;
-    translateStream(text, (partial) => {
-      const now = Date.now();
-      if (now - lastSend < 150) return;
-      lastSend = now;
-      showDraft(partial);
-    }, ctrl.signal).then((full) => {
-      if (spec && spec.src === text) {
-        showDraft(full);
-        const cb = spec.onDone;
-        spec = null;
-        if (cb) cb(full);
-      }
-    }).catch(() => { /* 被新草稿取代或句子已定稿 */ });
-  }
-
   const processSentence = (text) => {
     const t = text.trim();
     if (!t) return;
@@ -949,9 +950,8 @@ $('leaveBtn').addEventListener('click', async () => {
     trtc = null;
   }
   captionMap.clear();
-  shown.splice(0);
   $('captions').innerHTML = '';
-  $('remoteName').textContent = '对方';
+  $('remoteName').textContent = t('peer');
   $('noRemote').style.display = 'flex';
   $('asrHint').hidden = true;
   resetPip();
