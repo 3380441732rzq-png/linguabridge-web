@@ -48,6 +48,108 @@
     background: #262b33; color: #9aa0a6; border: 1px solid #3c4043;
     border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer;
   }
+
+  /* ---- 密码页(高级质感,仅此页) ---- */
+  #lockScreen {
+    min-height: 100vh; min-height: 100dvh;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 70px 20px 44px; margin: 0; max-width: none;
+    background:
+      radial-gradient(1000px 700px at 78% -8%, rgba(0,150,170,.16), transparent 55%),
+      radial-gradient(900px 620px at 8% 106%, rgba(60,90,170,.13), transparent 55%),
+      linear-gradient(165deg, #05070c 0%, #0a1322 48%, #04060b 100%);
+  }
+  #lockScreen.active { display: flex; }
+  #lockScreen .card {
+    width: 100%; max-width: 410px;
+    padding: 38px 32px 32px;
+    border-radius: 30px;
+    background: rgba(20,27,42,.72);
+    border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 34px 90px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.07);
+    backdrop-filter: blur(30px) saturate(150%);
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+  }
+  #lockScreen .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-bottom: 20px; padding: 5px 14px;
+    font-size: 11.5px; color: #9fd8e8; letter-spacing: .5px;
+    border: 1px solid rgba(34,211,238,.22);
+    background: rgba(34,211,238,.07);
+    border-radius: 980px;
+  }
+  #lockScreen .badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #34e3a4;
+    box-shadow: 0 0 10px rgba(52,227,164,.9);
+    animation: lockDotPulse 2.2s ease-in-out infinite;
+  }
+  @keyframes lockDotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .45; transform: scale(.75); }
+  }
+  #lockScreen .logo {
+    width: 78px; height: 78px; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 24px; font-size: 34px; font-weight: 600; color: #fff;
+    background:
+      radial-gradient(120% 120% at 30% 18%, rgba(34,211,238,.32), transparent 60%),
+      linear-gradient(145deg, #1b2c44 0%, #0e1626 100%);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 16px 42px rgba(0,0,0,.55), 0 0 54px rgba(34,211,238,.12);
+  }
+  #lockScreen h1 {
+    font-size: 30px; font-weight: 700; letter-spacing: -.3px;
+    margin: 0 0 8px; text-align: center; color: #f5f5f7;
+  }
+  #lockScreen .sub {
+    text-align: center; color: #8b98a8; font-size: 13px; line-height: 1.6;
+    margin-bottom: 22px;
+  }
+  #lockScreen .pwWrap { position: relative; }
+  #lockScreen .pwWrap .pwIcon {
+    position: absolute; left: 15px; top: 50%; transform: translateY(-50%);
+    color: #5f7a8c; font-size: 15px; pointer-events: none;
+  }
+  #lockScreen input {
+    padding: 14px 44px 14px 42px; border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(0,0,0,.4); color: #f5f5f7; font-size: 16px;
+    outline: none; transition: border-color .25s, box-shadow .25s;
+  }
+  #lockScreen input:focus {
+    border-color: rgba(34,211,238,.75);
+    box-shadow: 0 0 0 4px rgba(34,211,238,.13), 0 0 30px rgba(34,211,238,.08);
+  }
+  #lockScreen .eyeBtn {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 34px; height: 34px; border: 0; border-radius: 10px; cursor: pointer;
+    background: transparent; color: #7d93a6; font-size: 15px;
+  }
+  #lockScreen .eyeBtn:hover { background: rgba(255,255,255,.07); color: #cfe4ee; }
+  #lockScreen .btn {
+    position: relative; overflow: hidden;
+    display: block; width: 100%; margin-top: 24px; padding: 15px; border: 0;
+    border-radius: 980px; color: #fff; font-size: 16px; font-weight: 700;
+    letter-spacing: 1.2px; cursor: pointer; text-align: center;
+    background: linear-gradient(120deg, #0891b2 0%, #0d9488 100%);
+    box-shadow: 0 12px 32px rgba(8,145,178,.4), inset 0 1px 0 rgba(255,255,255,.22);
+    transition: transform .18s cubic-bezier(.2,.8,.3,1), box-shadow .2s;
+  }
+  #lockScreen .btn::after {
+    content: ''; position: absolute; top: 0; left: -70%; width: 45%; height: 100%;
+    background: linear-gradient(105deg, transparent, rgba(255,255,255,.26), transparent);
+    transform: skewX(-20deg);
+    animation: lockShine 3.6s ease-in-out infinite;
+  }
+  @keyframes lockShine { 0% { left: -70%; } 55% { left: 130%; } 100% { left: 130%; } }
+  #lockScreen .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  #lockScreen .err {
+    color: #ff7a72; font-size: 13px; margin-top: 12px; min-height: 18px; text-align: center;
+  }
+  #lockScreen .tip {
+    margin-top: 26px; color: #5d6b7c; font-size: 11.5px; line-height: 1.65; text-align: center;
+  }
   /* ---- 通话页(与 App 端一致:远端全屏、本地小窗、底部字幕+控制条) ---- */
   #callScreen {
     height: 100vh; height: 100dvh;
@@ -172,15 +274,23 @@
 <!-- 访问密码页 -->
 <div class="screen active" id="lockScreen">
   <div class="langbar"><button id="langToggle1">EN</button></div>
-  <h1 id="lockTitle">🔒 语桥 · 网页版</h1>
-  <div class="sub" id="lockSub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
-  <label for="pw" id="pwLabel">访问密码</label>
-  <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
-  <div class="err" id="lockErr"></div>
-  <button class="btn" id="unlockBtn">解锁</button>
-  <div class="tip" id="lockTip">
-    密码错误将无法使用此页面。<br>
-    解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。
+  <div class="card">
+    <div class="badge"><span class="dot"></span><span id="lockBadge">安全加密通道</span></div>
+    <div class="logo">译</div>
+    <h1 id="lockTitle">语桥 LinguaBridge</h1>
+    <div class="sub" id="lockSub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
+    <label for="pw" id="pwLabel">访问密码</label>
+    <div class="pwWrap">
+      <span class="pwIcon">🔒</span>
+      <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
+      <button type="button" class="eyeBtn" id="pwEye" title="显示/隐藏">👁</button>
+    </div>
+    <div class="err" id="lockErr"></div>
+    <button class="btn" id="unlockBtn">解锁进入</button>
+    <div class="tip" id="lockTip">
+      密码错误将无法使用此页面。<br>
+      解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。
+    </div>
   </div>
 </div>
 
@@ -264,7 +374,8 @@ let DEEPSEEK_KEY = '';
 /* ---------- 界面语言(中文/English 可切换) ---------- */
 const UI = {
   zh: {
-    lockTitle: '🔒 语桥 · 网页版',
+    lockTitle: '语桥 LinguaBridge',
+    lockBadge: '安全加密通道', unlock: '解锁进入',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
     pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
     errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
@@ -287,7 +398,8 @@ const UI = {
     toggleLabel: 'EN',
   },
   en: {
-    lockTitle: '🔒 LinguaBridge Web',
+    lockTitle: 'LinguaBridge',
+    lockBadge: 'Encrypted channel', unlock: 'Unlock',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
     pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
     errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
@@ -324,6 +436,7 @@ function saveUiLang() {
 function applyUiLang() {
   document.title = t('joinTitle');
   $('lockTitle').textContent = t('lockTitle');
+  $('lockBadge').textContent = t('lockBadge');
   $('lockSub').textContent = t('lockSub');
   $('pwLabel').textContent = t('pwLabel');
   $('pw').placeholder = t('pwPh');
@@ -394,6 +507,12 @@ async function unlockKeys(pw) {
   SECRET_KEY = obj.secretKey;
   DEEPSEEK_KEY = obj.deepseekKey;
 }
+$('pwEye').addEventListener('click', () => {
+  const p = $('pw');
+  const show = p.type === 'password';
+  p.type = show ? 'text' : 'password';
+  $('pwEye').textContent = show ? '🙈' : '👁';
+});
 $('unlockBtn').addEventListener('click', async () => {
   const pw = $('pw').value.trim();
   if (!pw) { $('lockErr').textContent = t('errEmpty'); return; }
