@@ -585,6 +585,29 @@
   </div>
 </div>
 
+<!-- 字幕设置弹层(App 同款底部弹层) -->
+<div id="capSheet" hidden>
+  <div class="capSheetBox">
+    <div class="csHead">
+      <span id="csTitle">字幕设置</span>
+      <button id="csClose" onclick="closeCapSheet()">✕</button>
+    </div>
+    <div class="csRow">
+      <span id="csFontLabel">字号</span>
+      <input type="range" id="csFont" min="12" max="26" step="2">
+      <span id="csFontVal">16</span>
+    </div>
+    <div class="csLabel" id="csMyLabel">我的气泡颜色</div>
+    <div class="csSwatches" id="csMy"></div>
+    <div class="csLabel" id="csPeerLabel">对方气泡颜色</div>
+    <div class="csSwatches" id="csPeer"></div>
+    <div class="csRow">
+      <span id="csHLabel">字幕区高度</span>
+      <input type="range" id="csH" min="20" max="60" step="4">
+      <span id="csHVal">32%</span>
+    </div>
+  </div>
+
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -1502,28 +1525,6 @@ $('leaveBtn').addEventListener('click', async () => {
   $('joinScreen').classList.add('active');
 });
 </script>
-<!-- 字幕设置弹层(App 同款底部弹层) -->
-<div id="capSheet" hidden>
-  <div class="capSheetBox">
-    <div class="csHead">
-      <span id="csTitle">字幕设置</span>
-      <button id="csClose" onclick="closeCapSheet()">✕</button>
-    </div>
-    <div class="csRow">
-      <span id="csFontLabel">字号</span>
-      <input type="range" id="csFont" min="12" max="26" step="2">
-      <span id="csFontVal">16</span>
-    </div>
-    <div class="csLabel" id="csMyLabel">我的气泡颜色</div>
-    <div class="csSwatches" id="csMy"></div>
-    <div class="csLabel" id="csPeerLabel">对方气泡颜色</div>
-    <div class="csSwatches" id="csPeer"></div>
-    <div class="csRow">
-      <span id="csHLabel">字幕区高度</span>
-      <input type="range" id="csH" min="20" max="60" step="4">
-      <span id="csHVal">32%</span>
-    </div>
-  </div>
 </div>
 
 
