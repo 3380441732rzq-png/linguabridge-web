@@ -61,6 +61,7 @@
   }
   #lockScreen.active { display: flex; }
   #lockScreen .card {
+    position: relative;
     width: 100%; max-width: 410px;
     padding: 38px 32px 32px;
     border-radius: 30px;
@@ -69,6 +70,21 @@
     box-shadow: 0 34px 90px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.07);
     backdrop-filter: blur(30px) saturate(150%);
     -webkit-backdrop-filter: blur(30px) saturate(150%);
+  }
+  #lockScreen .langbar {
+    position: absolute; top: 14px; right: 16px; z-index: 2;
+    display: flex; justify-content: flex-end; margin: 0;
+  }
+  #lockScreen .langbar button {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.06); color: #b8c6d2;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 980px; padding: 5px 14px; font-size: 12px; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .2s, color .2s;
+  }
+  #lockScreen .langbar button:hover {
+    background: rgba(34,211,238,.16); color: #fff;
   }
   #lockScreen .badge {
     display: inline-flex; align-items: center; gap: 7px;
@@ -273,8 +289,8 @@
 
 <!-- 访问密码页 -->
 <div class="screen active" id="lockScreen">
-  <div class="langbar"><button id="langToggle1">EN</button></div>
   <div class="card">
+    <div class="langbar"><button id="langToggle1">🌐 EN</button></div>
     <div class="badge"><span class="dot"></span><span id="lockBadge">安全加密通道</span></div>
     <div class="logo">译</div>
     <h1 id="lockTitle">语桥 LinguaBridge</h1>
@@ -466,7 +482,7 @@ function applyUiLang() {
   $('leaveLabel').textContent = t('hangup');
   $('showSelfLabel').textContent = t('showSelf');
   $('qLabel').textContent = t('ql')[qIdx];
-  $('langToggle1').textContent = t('toggleLabel');
+  $('langToggle1').textContent = '🌐 ' + t('toggleLabel');
   $('langToggle2').textContent = t('toggleLabel');
 }
 $('langToggle1').addEventListener('click', () => {
