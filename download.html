@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>语桥 LinguaBridge 下载</title>
+<style>
+:root { color-scheme: dark; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #05070B;
+  color: #F5F5F7;
+  min-height: 100vh;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% -10%, #0A111E 0%, #05070B 60%);
+}
+.wrap { max-width: 520px; margin: 0 auto; }
+.logo { width: 84px; height: 84px; margin: 48px auto 0; border-radius: 24px;
+  background: linear-gradient(135deg, #1D2A3A, #0F1722);
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}
+.logo svg { width: 44px; height: 44px; }
+h1 { text-align: center; font-size: 26px; font-weight: 700; margin-top: 20px; letter-spacing: 1px; }
+.sub { text-align: center; color: rgba(255,255,255,.55); font-size: 14px; margin-top: 8px; }
+.btn {
+  display: block; margin: 36px auto 0; width: 100%;
+  background: linear-gradient(135deg, #0097A7, #00777E);
+  color: #fff; text-align: center; text-decoration: none;
+  font-size: 17px; font-weight: 600; padding: 16px 0; border-radius: 28px;
+  box-shadow: 0 10px 30px rgba(0,151,167,.35);
+}
+.btn:active { transform: scale(.98); }
+.hint { text-align: center; color: rgba(255,255,255,.4); font-size: 12px; margin-top: 12px; }
+.steps { margin-top: 40px; }
+.steps h2, .plan h2 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 14px; margin-bottom: 10px; }
+.step .n { width: 24px; height: 24px; flex: none; border-radius: 50%;
+  background: #0E3A40; color: #4DD0C8; display: flex; align-items: center;
+  justify-content: center; font-size: 13px; font-weight: 700; }
+.step p { font-size: 13.5px; line-height: 1.55; color: rgba(255,255,255,.85); }
+.step p b { color: #FFC107; font-weight: 600; }
+.plan { margin-top: 34px; padding: 18px;
+  background: linear-gradient(135deg, rgba(255,193,7,.08), rgba(255,193,7,.02));
+  border: 1px solid rgba(255,193,7,.25); border-radius: 16px; }
+.plan .price { font-size: 24px; font-weight: 800; color: #FFC107; }
+.plan .price small { font-size: 13px; font-weight: 500; color: rgba(255,255,255,.55); }
+.plan ul { list-style: none; margin-top: 10px; }
+.plan li { font-size: 13px; color: rgba(255,255,255,.75); padding: 4px 0; }
+.plan li::before { content: "✓"; color: #4DD0C8; margin-right: 8px; font-weight: 700; }
+.foot { text-align: center; color: rgba(255,255,255,.3); font-size: 12px; margin-top: 36px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M3 8l9-5 9 5v8l-9 5-9-5V8z" stroke="#4DD0C8" stroke-width="1.4"/><path d="M8 10.5h8M12 10.5v5" stroke="#4DD0C8" stroke-width="1.4" stroke-linecap="round"/></svg>
+  </div>
+  <h1>语桥 LinguaBridge</h1>
+  <div class="sub">视频通话 · 实时翻译 · 30 种语言</div>
+
+  <a class="btn" href="https://github.com/3380441732rzq-png/linguabridge-web/releases/download/v0.3.3/linguabridge-v0.3.3.apk">下载语桥 App</a>
+  <div class="hint">v0.3.3 · 约 148MB · 支持 Android 5.0 及以上</div>
+
+  <div class="steps">
+    <h2>安装步骤</h2>
+    <div class="step"><div class="n">1</div><p>点击上方按钮下载安装包,下载完成后点击通知栏里的文件</p></div>
+    <div class="step"><div class="n">2</div><p>系统弹出「<b>继续安装</b>」提示时,点击允许(华为/小米/vivo/OPPO 显示略有不同)</p></div>
+    <div class="step"><div class="n">3</div><p>若提示需开启「<b>允许安装未知应用</b>」,按指引在设置中打开后重新安装即可</p></div>
+  </div>
+
+  <div class="plan">
+    <div class="price">¥27<span style="font-size:13px;color:rgba(255,255,255,.55)">/月</span></div>
+    <ul>
+      <li>每月 1000 分钟通话时长</li>
+      <li>视频/语音通话与屏幕翻译通用</li>
+      <li>微信/支付宝扫码购买,即时开通</li>
+      <li>新用户注册即送 30 分钟体验</li>
+    </ul>
+  </div>
+
+  <div class="foot">语桥 LinguaBridge · 让每一次通话没有语言障碍</div>
+</div>
+</body>
+</html>
