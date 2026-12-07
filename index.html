@@ -636,6 +636,7 @@ const UI = {
     needInvite: '请通过房主发送的邀请链接进入(网页端只能受邀加入)',
     inviteUsed: '该链接已被使用,请联系房主重新生成',
     errNet: '网络异常,请稍后重试',
+    roomWrong: '房间号错误,请核对房主发给你的房间号',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
     pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
     errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
@@ -671,6 +672,7 @@ const UI = {
     needInvite: 'Please enter via the invite link from the host (web is invite-only)',
     inviteUsed: 'This link has already been used. Ask the host for a new one.',
     errNet: 'Network error, please try again later',
+    roomWrong: 'Wrong room number. Please check the number the host sent you.',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
     pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
     errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
@@ -1332,7 +1334,7 @@ $('joinBtn').addEventListener('click', async () => {
     $('joinErr').textContent = t('needInvite');
     return;
   }
-  // 选错模式直接拦截
+  // 模式拦截(服务端 consume 返回权威结果;此处先做本地预检)
   if (hostMode && callMode !== hostMode) {
     $('joinErr').textContent = t('modeMismatch')
       .replace('{m}', hostMode === 'voice' ? t('voiceCall') : t('videoCall'));
@@ -1355,13 +1357,17 @@ $('joinBtn').addEventListener('click', async () => {
     const cr = await fetch(SERVER_URL + '/invite-consume', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: inviteToken, userId: myUserId }),
+      body: JSON.stringify({ token: inviteToken, userId: myUserId, room: room }),
     });
     const cj = await cr.json();
     if (!cj.ok) {
-      $('joinErr').textContent = cj.error === 'used'
-        ? t('inviteUsed')
-        : t('inviteBad');
+      if (cj.error === 'wrong room') {
+        $('joinErr').textContent = t('roomWrong');
+      } else if (cj.error === 'used') {
+        $('joinErr').textContent = t('inviteUsed');
+      } else {
+        $('joinErr').textContent = t('inviteBad');
+      }
       return;
     }
   } catch (e) {
