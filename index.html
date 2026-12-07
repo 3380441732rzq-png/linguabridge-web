@@ -508,6 +508,11 @@
     <label for="name" id="nameLabel">昵称</label>
     <input id="name" type="text" placeholder="例如 bob" maxlength="20" value="bob">
 
+    <div class="modeSeg">
+      <button type="button" id="modeVideo" class="on" onclick="setMode('video')">📹 <span id="modeVideoLabel">视频通话</span></button>
+      <button type="button" id="modeVoice" onclick="setMode('voice')">📞 <span id="modeVoiceLabel">语音通话</span></button>
+    </div>
+
 
     <div class="langPair">
       <div>
@@ -635,6 +640,7 @@ const UI = {
     lockTip: '密码错误将无法使用此页面。解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。',
     joinTitle: '实时翻译视频通话',
     videoCall: '视频通话', voiceCall: '语音通话',
+    modeMismatch: '模式与房主不一致,无法加入(请选择 {m})',
     mySpeak: '我会说', targetLabel: '翻译成',
     chipSecure: '🔒 密钥加密', chipLatency: '⚡ 全球低延迟', chipHd: '🎥 高清通话',
     joinBadge: 'AI 同传',
@@ -666,6 +672,7 @@ const UI = {
     lockTip: 'A wrong password makes this page unusable. Keys are decrypted only in local memory after unlock; the page itself contains no plaintext keys.',
     joinTitle: 'Real-time translated video calls',
     videoCall: 'Video call', voiceCall: 'Voice call',
+    modeMismatch: 'Mode does not match the host - cannot join (please select {m})',
     mySpeak: 'I speak', targetLabel: 'Translate to',
     chipSecure: '🔒 Encrypted keys', chipLatency: '⚡ Global low latency', chipHd: '🎥 HD calls',
     joinBadge: 'AI Interpreter',
@@ -715,6 +722,8 @@ function applyUiLang() {
   $('langLabel').textContent = t('mySpeak');
   $('targetLabel').textContent = t('targetLabel');
   $('joinBtn').textContent = inCall ? t('joining') : t('join');
+  $('modeVideoLabel').textContent = t('videoCall');
+  $('modeVoiceLabel').textContent = t('voiceCall');
   $('chipSecure').textContent = t('chipSecure');
   $('chipLatency').textContent = t('chipLatency');
   $('chipHd').textContent = t('chipHd');
@@ -799,8 +808,9 @@ $('unlockBtn').addEventListener('click', async () => {
     try {
       const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token));
       const j = await r.json();
-      if (j.ok && j.roomId) {
-        enterInviteMode(j.roomId);
+      if (j.ok) {
+        hostMode = j.mode || 'video';
+        enterInviteMode('');
         return;
       }
     } catch (e) {}
@@ -845,6 +855,7 @@ function startCallTimer() {
   }, 1000);
 }
 let callMode = 'video';
+let hostMode = null; // 邀请令牌携带的房主模式;null=无限制
 function setMode(m) {
   callMode = m;
   $('modeVideo').classList.toggle('on', m === 'video');
@@ -1310,6 +1321,12 @@ $('joinBtn').addEventListener('click', async () => {
   const room = parseInt($('room').value, 10);
   const name = ($('name').value || '').trim();
   myLang = $('lang').value;
+  // 选错模式直接拦截
+  if (hostMode && callMode !== hostMode) {
+    $('joinErr').textContent = t('modeMismatch')
+      .replace('{m}', hostMode === 'voice' ? t('voiceCall') : t('videoCall'));
+    return;
+  }
   myTarget = $('targetLang').value || (myLang === 'zh' ? 'en' : 'zh');
   if (myTarget === myLang) myTarget = myLang === 'zh' ? 'en' : 'zh';
   $('joinErr').textContent = '';
@@ -1359,8 +1376,19 @@ $('joinBtn').addEventListener('click', async () => {
       scene: TRTC.TYPE.SCENE_RTC,
       enableAutoPlayDialog: true,
     });
-    // 网页端永远以"加入者"身份进房(跟随房主,视频通话)
-    await trtc.startLocalVideo({ view: 'local-video' });
+    // 模式必须与房主一致(邀请链接携带房主模式),选错拒绝加入
+    if (hostMode && callMode !== hostMode) {
+      $('joinErr').textContent = t('modeMismatch')
+        .replace('{m}', hostMode === 'voice' ? t('voiceCall') : t('videoCall'));
+      return;
+    }
+    if (callMode === 'video') {
+      await trtc.startLocalVideo({ view: 'local-video' });
+    } else {
+      $('local-video').style.display = 'none';
+      $('camBtn').style.display = 'none';
+      $('flipBtn').style.display = 'none';
+    }
     await trtc.startLocalAudio();
     inCall = true;
     $('joinScreen').classList.remove('active');
@@ -1478,6 +1506,8 @@ $('leaveBtn').addEventListener('click', async () => {
   $('callTimer').textContent = '00:00:00';
   if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
+  $('camBtn').style.display = '';
+  $('flipBtn').style.display = '';
   // 邀请链接作废上报(挂断即销毁)
   const invToken = new URLSearchParams(location.search).get('invite');
   if (invToken) {
