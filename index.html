@@ -891,6 +891,8 @@ function startCallTimer() {
 }
 let callMode = 'video';
 let hostMode = null; // 邀请令牌携带的房主模式;null=无限制
+let inviteToken = null; // 本次会话的邀请令牌(进房必须)
+let joinAllowed = false; // 令牌校验通过(检查/消费成功)
 function setMode(m) {
   callMode = m;
   $('modeVideo').classList.toggle('on', m === 'video');
