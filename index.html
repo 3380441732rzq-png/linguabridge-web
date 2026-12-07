@@ -502,6 +502,7 @@
     <div class="chips"><span id="chipSecure">🔒 密钥加密</span><span id="chipLatency">⚡ 全球低延迟</span><span id="chipHd">🎥 高清通话</span></div>
 
     <label for="room" id="roomLabel">房间号</label>
+    <div id="roomBadge" hidden style="padding:13px 15px;border-radius:16px;border:1px solid rgba(34,211,238,.4);background:rgba(34,211,238,.08);color:#7EE3F2;font-size:16px;font-weight:600;">房间 <span id="roomBadgeVal"></span></div>
     <input id="room" type="number" placeholder="双方填同一个数字,如 9527" value="8888">
 
     <label for="name" id="nameLabel">昵称</label>
@@ -805,10 +806,7 @@ $('unlockBtn').addEventListener('click', async () => {
       const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token));
       const j = await r.json();
       if (j.ok && j.roomId) {
-        $('room').value = j.roomId;
-        $('lockScreen').classList.remove('active');
-        $('joinScreen').classList.add('active');
-        try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+        enterInviteMode(j.roomId);
         return;
       }
     } catch (e) {}
@@ -817,12 +815,20 @@ $('unlockBtn').addEventListener('click', async () => {
     return;
   }
   if (room && /^\d+$/.test(room)) {
-    $('room').value = room;
-    $('lockScreen').classList.remove('active');
-    $('joinScreen').classList.add('active');
-    try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+    enterInviteMode(room);
   }
 })();
+
+// 邀请模式:房间号只读展示,访客只需填昵称和语言
+function enterInviteMode(roomId) {
+  $('room').value = roomId;
+  $('room').style.display = 'none';
+  $('roomBadgeVal').textContent = roomId;
+  $('roomBadge').hidden = false;
+  $('lockScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+}
 
 let trtc = null;
 let myUserId = '';
