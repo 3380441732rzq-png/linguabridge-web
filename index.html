@@ -344,7 +344,7 @@
     width: 26%; aspect-ratio: 3 / 4; max-width: 180px;
     border-radius: 12px; overflow: hidden; background: #23272e;
     box-shadow: 0 2px 12px rgba(0,0,0,.55);
-    touch-action: none; cursor: grab;
+    display: none; /* 小窗组件已删除:本地画面只推流不显示 */
   }
   #local-video video, #local-video canvas, #local-video .trtc-player {
     width: 100% !important; height: 100% !important; object-fit: cover !important;
@@ -572,8 +572,7 @@
     <div id="remoteName">对方</div>
     <div id="callTimer" hidden>00:00:00</div>
     <div id="asrHint" hidden></div>
-    <button id="showSelf" hidden>📷 <span id="showSelfLabel">显示自己</span></button>
-    <div id="local-video"><button id="pipClose" title="隐藏">✕</button></div>
+    <div id="local-video"></div>
   </div>
   <div id="capDrag"></div>
   <div id="captionPanel">
@@ -745,7 +744,6 @@ function applyUiLang() {
   $('camLabel').textContent = t('cam');
   $('flipLabel').textContent = t('flip');
   $('leaveLabel').textContent = t('hangup');
-  $('showSelfLabel').textContent = t('showSelf');
   $('csTitle').textContent = t('capSettings');
   $('csFontLabel').textContent = t('fontSize');
   $('csMyLabel').textContent = t('myBubble');
@@ -1386,7 +1384,6 @@ $('joinBtn').addEventListener('click', async () => {
     if (callMode === 'video') {
       await trtc.startLocalVideo({ view: 'local-video' });
     } else {
-      $('local-video').style.display = 'none';
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
     }
@@ -1394,7 +1391,6 @@ $('joinBtn').addEventListener('click', async () => {
     inCall = true;
     $('joinScreen').classList.remove('active');
     $('callScreen').classList.add('active');
-    initPip();
     requestWakeLock();
   } catch (e) {
     console.error(e);
@@ -1528,7 +1524,6 @@ $('leaveBtn').addEventListener('click', async () => {
   $('remoteName').textContent = t('peer');
   $('noRemote').style.display = 'flex';
   $('asrHint').hidden = true;
-  resetPip();
   $('callScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
 });
