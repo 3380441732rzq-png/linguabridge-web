@@ -819,12 +819,9 @@ $('unlockBtn').addEventListener('click', async () => {
   }
 })();
 
-// 邀请模式:房间号只读展示,访客只需填昵称和语言
+// 邀请模式:仅免密码;房间号由访客手动输入(房主私下告知)
 function enterInviteMode(roomId) {
-  $('room').value = roomId;
-  $('room').style.display = 'none';
-  $('roomBadgeVal').textContent = roomId;
-  $('roomBadge').hidden = false;
+  if (roomId && /^\d+$/.test(roomId)) $('room').value = roomId;
   $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
   try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
@@ -1492,6 +1489,15 @@ $('leaveBtn').addEventListener('click', async () => {
   $('callTimer').textContent = '00:00:00';
   if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
+  // 邀请链接作废上报(挂断即销毁)
+  const invToken = new URLSearchParams(location.search).get('invite');
+  if (invToken) {
+    fetch(SERVER_URL + '/invite-revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: invToken }),
+    }).catch(() => {});
+  }
   if (recognition) { try { recognition.stop(); } catch (e) {} }
   if (trtc) {
     try { await trtc.exitRoom(); } catch (e) {}
