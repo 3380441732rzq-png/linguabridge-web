@@ -647,7 +647,7 @@ const UI = {
     joinSub: '与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。',
     roomLabel: '房间号(数字,与对方一致)', nameLabel: '昵称', langLabel: '我的语言',
     join: '进入房间', joining: '进入中…',
-    errRoom: '房间号需为 1~4294967294 的数字', errName: '请填写昵称',
+    errRoom: '房间号需为至少 5 位数字(1 万~4294967294)', errName: '请填写昵称',
     errJoin: '进房失败: ', errJoinHint: '(检查网络/房间号,若对方是 App 请确认其已进同一房间)',
     joinTip: '进入后需允许浏览器使用摄像头/麦克风。语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持(识别不了时不影响看对方字幕)。',
     waiting: '等待对方加入…', peer: '对方', peerLeft: '对方已离开',
@@ -679,7 +679,7 @@ const UI = {
     joinSub: 'Interoperates with the Android app in the same room, with real-time translated captions. No installation needed.',
     roomLabel: 'Room number (same as the other side)', nameLabel: 'Nickname', langLabel: 'My language',
     join: 'Join Call', joining: 'Joining…',
-    errRoom: 'Room number must be a number from 1 to 4294967294', errName: 'Please enter a nickname',
+    errRoom: 'Room number must be at least 5 digits (10000~4294967294)', errName: 'Please enter a nickname',
     errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
     joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
     waiting: 'Waiting for the other side…', peer: 'Peer', peerLeft: 'Peer has left',
@@ -1330,7 +1330,7 @@ $('joinBtn').addEventListener('click', async () => {
   myTarget = $('targetLang').value || (myLang === 'zh' ? 'en' : 'zh');
   if (myTarget === myLang) myTarget = myLang === 'zh' ? 'en' : 'zh';
   $('joinErr').textContent = '';
-  if (!room || room <= 0 || room > 4294967294) {
+  if (!room || room < 10000 || room > 4294967294) {
     $('joinErr').textContent = t('errRoom'); return;
   }
   if (!name) { $('joinErr').textContent = t('errName'); return; }
