@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>语桥网页版 · LinguaBridge Web</title>
-<!-- 腾讯云 TRTC Web SDK v5 官方 CDN + pako(生成 UserSig 用) -->
+<!-- 腾讯云 TRTC Web SDK v5 官方 CDN -->
 <script src="https://web.sdk.qcloud.com/trtc/webrtc/v5/dist/trtc.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <!-- Material 图标(与 App 端一致的图标) -->
 <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 <style>
@@ -327,6 +326,12 @@
     position: absolute; left: 12px; top: 12px; z-index: 5; font-size: 13px;
     background: rgba(0,0,0,.45); color: #fff; padding: 3px 10px; border-radius: 12px;
   }
+  #callTimer {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    z-index: 5; font-size: 13px; color: #fff;
+    background: rgba(0,0,0,.45); padding: 4px 13px; border-radius: 16px;
+    font-variant-numeric: tabular-nums;
+  }
   #noRemote {
     position: absolute; inset: 0; z-index: 2; display: flex; align-items: center;
     justify-content: center; color: #6b7075; font-size: 14px; flex-direction: column;
@@ -563,6 +568,7 @@
     <div id="remoteArea"></div>
     <div id="noRemote"><i class="mi">person_outline</i><div id="noRemoteText">等待对方加入…</div></div>
     <div id="remoteName">对方</div>
+    <div id="callTimer" hidden>00:00:00</div>
     <div id="asrHint" hidden></div>
     <button id="showSelf" hidden>📷 <span id="showSelfLabel">显示自己</span></button>
     <div id="local-video"><button id="pipClose" title="隐藏">✕</button></div>
@@ -611,18 +617,14 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-// 安全设计:密钥不再明文存放。KEY_BLOB = PBKDF2(密码) 加密的 AES-256-GCM 密文,
-// 只有输入正确访问密码才能解出密钥;拿到页面源码/网址的人得不到任何可用信息。
-// 布局: salt(16) | iv(12) | ciphertext | authTag(16),整体 base64。
-const KEY_BLOB = 'GFU2SaHj7XWUfFKlaTz9g5mZUHmpWCThivzNhHomjvZQMSc4HWg5oY8CNTDETnYtYug5AkliYjmd' +
-  'APxU238MSg4pCL7DROjDIHeGR9b1xCamlXbi8fl1gqANISiv1OaoUSkueniqXBst8K+r+RdI69PgPNsHcwN' +
-  '513ucomViiPD05Tu3M3bswqbEahcEpE98jzTgy1215Na4CTbiBdvoWphJy6IPCW6e4DfkJ+9rhgnyGbK4HlX' +
-  '0jQcqV6wvS+uQvBX5tgz2';
+// 安全设计(2026-12-07 起):页面零密钥。UserSig 由云函数签发、
+// 翻译经云函数代理。访问密码仅做哈希比对(页面不含任何敏感数据)。
+const SERVER_URL = 'https://1527716953-5azliv8hx1.ap-guangzhou.tencentscf.com';
+const PW_HASH = '5e90d2eaf9a4e901cf824d1e30a271112e1e3800c76a908bc7085afaa5ecef0e';
 const CMD_CAPTION = 1;
 
 let SDK_APP_ID = 0;
-let SECRET_KEY = '';
-let DEEPSEEK_KEY = '';
+
 
 /* ---------- 界面语言(中文/English 可切换) ---------- */
 const UI = {
@@ -758,77 +760,61 @@ $('langToggle2').addEventListener('click', () => {
   applyUiLang();
 });
 
-/* ---------- 密码解锁 ---------- */
-function b64ToBytes(b64) {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+/* ---------- 密码解锁(哈希比对,无密钥) ---------- */
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function unlockKeys(pw) {
-  const blob = b64ToBytes(KEY_BLOB);
-  const salt = blob.subarray(0, 16);
-  const iv = blob.subarray(16, 28);
-  const ct = blob.subarray(28); // ciphertext + tag(16)
-  const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey('raw', enc.encode(pw),
-    'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' },
-    baseKey, 256);
-  const aesKey = await crypto.subtle.importKey('raw', bits,
-    { name: 'AES-GCM' }, false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv, tagLength: 128 }, aesKey, ct);
-  const obj = JSON.parse(new TextDecoder().decode(plain));
-  SDK_APP_ID = obj.sdkAppId;
-  SECRET_KEY = obj.secretKey;
-  DEEPSEEK_KEY = obj.deepseekKey;
-}
-$('pwEye').addEventListener('click', () => {
-  const p = $('pw');
-  const show = p.type === 'password';
-  p.type = show ? 'text' : 'password';
-  $('pwEye').textContent = show ? '🙈' : '👁';
-});
 $('unlockBtn').addEventListener('click', async () => {
   const pw = $('pw').value.trim();
   if (!pw) { $('lockErr').textContent = t('errEmpty'); return; }
   try {
-    await unlockKeys(pw);
+    const h = await sha256Hex(pw);
+    if (h !== PW_HASH) throw new Error('bad');
   } catch (e) {
     $('lockErr').textContent = t('errBad');
     return;
   }
   // 同一标签页会话内记住解锁(重连刷新时免输密码;关标签页即失效)
-  try {
-    sessionStorage.setItem('lbUnlocked', '1');
-    sessionStorage.setItem('lbPw', pw);
-  } catch (e) {}
+  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
   $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
   $('pw').value = '';
 });
-// 页面刷新后若已解锁过(同一会话),直接从加密包恢复密钥,免输密码
-(async function autoUnlock() {
+// 刷新后若本会话已解锁,直接跳过密码页
+(function autoUnlock() {
   let unlocked = false;
   try { unlocked = sessionStorage.getItem('lbUnlocked') === '1'; } catch (e) {}
   if (!unlocked) return;
-  try {
-    // 密码存在 sessionStorage 里(同标签页会话内有效),供重连刷新使用
-    await unlockKeys(sessionStorage.getItem('lbPw') || '');
-  } catch (e) { return; }
   $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
 })();
-$('pw').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') $('unlockBtn').click();
-});
 
 let trtc = null;
 let myUserId = '';
 let myLang = 'zh';
 let myTarget = 'en';
+let callSeconds = 0;
+let callTimerInt = null;
+let callConnected = false;
+function fmtCallTime() {
+  const h = Math.floor(callSeconds / 3600);
+  const m = Math.floor((callSeconds % 3600) / 60);
+  const sec = callSeconds % 60;
+  const two = (v) => String(v).padStart(2, '0');
+  return two(h) + ':' + two(m) + ':' + two(sec);
+}
+function startCallTimer() {
+  if (callConnected) return;
+  callConnected = true;
+  $('callTimer').hidden = false;
+  callTimerInt = setInterval(() => {
+    callSeconds++;
+    $('callTimer').textContent = fmtCallTime();
+  }, 1000);
+}
 let callMode = 'video';
 function setMode(m) {
   callMode = m;
@@ -935,36 +921,12 @@ applyCapCfg();
 loadUiLang();
 applyUiLang();
 
-/* ---------- UserSig(与 App 同一算法) ---------- */
-function base64FromBytes(bytes) {
-  let s = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
-  return btoa(s);
-}
+/* ---------- UserSig:云函数签发(页面零密钥) ---------- */
 async function genUserSig(userId) {
-  const now = Math.floor(Date.now() / 1000);
-  const content =
-    'TLS.identifier:' + userId + '\n' +
-    'TLS.sdkappid:' + SDK_APP_ID + '\n' +
-    'TLS.time:' + now + '\n' +
-    'TLS.expire:604800\n';
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(SECRET_KEY),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(content));
-  const doc = {
-    'TLS.ver': '2.0',
-    'TLS.identifier': userId,
-    'TLS.sdkappid': SDK_APP_ID,
-    'TLS.expire': 604800,
-    'TLS.time': now,
-    'TLS.sig': base64FromBytes(new Uint8Array(sig)),
-  };
-  const deflated = pako.deflate(JSON.stringify(doc));
-  return base64FromBytes(deflated).replace(/\+/g, '*').replace(/\//g, '-').replace(/=/g, '_');
+  const r = await fetch(SERVER_URL + '/usersig?userId=' + encodeURIComponent(userId));
+  const j = await r.json();
+  if (!j.ok || !j.userSig) throw new Error('usersig failed');
+  return j.userSig;
 }
 
 /* ---------- 字幕协议(与 App RtcMessaging 一致) ---------- */
@@ -1045,44 +1007,20 @@ function escapeHtml(s) {
     '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-/* ---------- DeepSeek 流式翻译 ---------- */
+/* ---------- 翻译:云函数代理(页面零密钥) ---------- */
 async function translateStream(text, onChunk, signal) {
   const tgtName = LANG_NAMES[myTarget] || 'the other language';
-  const sys = 'You are a professional simultaneous interpreter in a live video call. ' +
-    'Detect the source language automatically and translate into ' + tgtName + '. ' +
-    'Output ONLY the translation. Use natural spoken style, no explanations.';
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
+  const r = await fetch(SERVER_URL + '/translate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_KEY },
-    body: JSON.stringify({
-      model: 'deepseek-flash', stream: true, temperature: 0.2,
-      reasoning_effort: 'none',
-      messages: [{ role: 'system', content: sys }, { role: 'user', content: text }],
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text, targetLang: tgtName }),
     signal,
   });
-  if (!res.ok) throw new Error('deepseek http ' + res.status);
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '', out = '';
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let idx;
-    while ((idx = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 1);
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trim();
-      if (data === '[DONE]') continue;
-      try {
-        const delta = JSON.parse(data).choices?.[0]?.delta?.content;
-        if (delta) { out += delta; onChunk(out); }
-      } catch (e) { /* 忽略半行 */ }
-    }
-  }
-  return out;
+  if (!r.ok) throw new Error('translate http ' + r.status);
+  const j = await r.json();
+  if (!j.ok || !j.translation) throw new Error('translate failed');
+  onChunk(j.translation);
+  return j.translation;
 }
 
 /* ---------- 语音识别(浏览器自带) ---------- */
@@ -1354,11 +1292,15 @@ $('joinBtn').addEventListener('click', async () => {
   $('joinBtn').disabled = true;
   $('joinBtn').textContent = '进入中…';
   try {
+    const st = await fetch(SERVER_URL + '/status').then((r) => r.json()).catch(() => ({}));
+    SDK_APP_ID = st.sdkAppId || 1600171593;
     const userSig = await genUserSig(myUserId);
     trtc = TRTC.create();
     trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
       $('remoteName').textContent = userId;
       $('noRemote').style.display = 'none';
+      // 双方电话接通:开始计时
+      startCallTimer();
     });
     trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
       // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
@@ -1505,6 +1447,11 @@ $('leaveBtn').addEventListener('click', async () => {
   inCall = false;
   recognizing = false;
   abortSpec();
+  if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
+  callConnected = false;
+  callSeconds = 0;
+  $('callTimer').hidden = true;
+  $('callTimer').textContent = '00:00:00';
   if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
   if (recognition) { try { recognition.stop(); } catch (e) {} }
