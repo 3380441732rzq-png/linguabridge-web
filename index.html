@@ -633,6 +633,9 @@ const UI = {
     lockTitle: '语桥 LinguaBridge',
     lockBadge: '安全加密通道', unlock: '解锁进入',
     inviteBad: '邀请链接无效或已过期', inviteOk: '邀请模式 · 房间已自动填入',
+    needInvite: '请通过房主发送的邀请链接进入(网页端只能受邀加入)',
+    inviteUsed: '该链接已被使用,请联系房主重新生成',
+    errNet: '网络异常,请稍后重试',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
     pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
     errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
@@ -665,6 +668,9 @@ const UI = {
     lockTitle: 'LinguaBridge',
     lockBadge: 'Encrypted channel', unlock: 'Unlock',
     inviteBad: 'Invite link invalid or expired', inviteOk: 'Invite mode · room prefilled',
+    needInvite: 'Please enter via the invite link from the host (web is invite-only)',
+    inviteUsed: 'This link has already been used. Ask the host for a new one.',
+    errNet: 'Network error, please try again later',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
     pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
     errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
@@ -808,6 +814,8 @@ $('unlockBtn').addEventListener('click', async () => {
       const j = await r.json();
       if (j.ok) {
         hostMode = j.mode || 'video';
+        inviteToken = token;
+        joinAllowed = true;
         enterInviteMode('');
         return;
       }
@@ -1319,6 +1327,11 @@ $('joinBtn').addEventListener('click', async () => {
   const room = ($('room').value || '').trim();
   const name = ($('name').value || '').trim();
   myLang = $('lang').value;
+  // 网页端只能受邀加入:没有有效邀请令牌一律拒绝
+  if (!inviteToken || !joinAllowed) {
+    $('joinErr').textContent = t('needInvite');
+    return;
+  }
   // 选错模式直接拦截
   if (hostMode && callMode !== hostMode) {
     $('joinErr').textContent = t('modeMismatch')
@@ -1332,7 +1345,29 @@ $('joinBtn').addEventListener('click', async () => {
     $('joinErr').textContent = t('errRoom'); return;
   }
   if (!name) { $('joinErr').textContent = t('errName'); return; }
-  myUserId = name + '_' + Math.floor(Math.random() * 90000 + 10000);
+  // 同一会话内复用 userId(重连刷新后同用户可复用已消费的令牌)
+  let savedUid = '';
+  try { savedUid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
+  myUserId = savedUid || name + '_' + Math.floor(Math.random() * 90000 + 10000);
+  try { sessionStorage.setItem('lbUserId', myUserId); } catch (e) {}
+  // 令牌一次性消费:已被其他网页端用掉则拒绝(网页↔网页通话被阻断)
+  try {
+    const cr = await fetch(SERVER_URL + '/invite-consume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken, userId: myUserId }),
+    });
+    const cj = await cr.json();
+    if (!cj.ok) {
+      $('joinErr').textContent = cj.error === 'used'
+        ? t('inviteUsed')
+        : t('inviteBad');
+      return;
+    }
+  } catch (e) {
+    $('joinErr').textContent = t('errNet');
+    return;
+  }
   $('joinBtn').disabled = true;
   $('joinBtn').textContent = '进入中…';
   try {
