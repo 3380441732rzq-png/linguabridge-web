@@ -508,10 +508,6 @@
     <label for="name" id="nameLabel">昵称</label>
     <input id="name" type="text" placeholder="例如 bob" maxlength="20" value="bob">
 
-    <div class="modeSeg">
-      <button type="button" id="modeVideo" class="on" onclick="setMode('video')">📹 <span id="modeVideoLabel">视频通话</span></button>
-      <button type="button" id="modeVoice" onclick="setMode('voice')">📞 <span id="modeVoiceLabel">语音通话</span></button>
-    </div>
 
     <div class="langPair">
       <div>
@@ -675,7 +671,7 @@ const UI = {
     joinBadge: 'AI Interpreter',
     joinSub: 'Interoperates with the Android app in the same room, with real-time translated captions. No installation needed.',
     roomLabel: 'Room number (same as the other side)', nameLabel: 'Nickname', langLabel: 'My language',
-    join: 'Join Room', joining: 'Joining…',
+    join: 'Join Call', joining: 'Joining…',
     errRoom: 'Room number must be a number from 1 to 4294967294', errName: 'Please enter a nickname',
     errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
     joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
@@ -719,8 +715,6 @@ function applyUiLang() {
   $('langLabel').textContent = t('mySpeak');
   $('targetLabel').textContent = t('targetLabel');
   $('joinBtn').textContent = inCall ? t('joining') : t('join');
-  $('modeVideoLabel').textContent = t('videoCall');
-  $('modeVoiceLabel').textContent = t('voiceCall');
   $('chipSecure').textContent = t('chipSecure');
   $('chipLatency').textContent = t('chipLatency');
   $('chipHd').textContent = t('chipHd');
@@ -1365,13 +1359,8 @@ $('joinBtn').addEventListener('click', async () => {
       scene: TRTC.TYPE.SCENE_RTC,
       enableAutoPlayDialog: true,
     });
-    if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video' });
-    } else {
-      $('local-video').style.display = 'none';
-      $('camBtn').style.display = 'none';
-      $('flipBtn').style.display = 'none';
-    }
+    // 网页端永远以"加入者"身份进房(跟随房主,视频通话)
+    await trtc.startLocalVideo({ view: 'local-video' });
     await trtc.startLocalAudio();
     inCall = true;
     $('joinScreen').classList.remove('active');
@@ -1509,8 +1498,6 @@ $('leaveBtn').addEventListener('click', async () => {
   $('remoteName').textContent = t('peer');
   $('noRemote').style.display = 'flex';
   $('asrHint').hidden = true;
-  $('camBtn').style.display = '';
-  $('flipBtn').style.display = '';
   resetPip();
   $('callScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
