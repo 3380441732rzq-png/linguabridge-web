@@ -318,7 +318,9 @@
   #callScreen.active { display: flex; }
   #stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
   /* SDK 渲染容器:铺满整个 stage */
-  #remoteArea { position: absolute; inset: 0; }
+  #remoteArea {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
+  }
   #remoteArea video, #remoteArea canvas, #remoteArea .trtc-player {
     width: 100% !important; height: 100% !important; object-fit: cover !important;
   }
@@ -333,7 +335,8 @@
     font-variant-numeric: tabular-nums;
   }
   #noRemote {
-    position: absolute; inset: 0; z-index: 2; display: flex; align-items: center;
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
+    z-index: 2; display: flex; align-items: center;
     justify-content: center; color: #6b7075; font-size: 14px; flex-direction: column;
     gap: 10px;
   }
@@ -344,7 +347,9 @@
     width: 26%; aspect-ratio: 3 / 4; max-width: 180px;
     border-radius: 12px; overflow: hidden; background: #23272e;
     box-shadow: 0 2px 12px rgba(0,0,0,.55);
-    cursor: pointer; /* 点小窗:放大自己 / 再点换回(微信式) */
+    cursor: grab;
+    touch-action: none; /* 可拖动 + 点击切换 */
+    min-height: 120px; /* 老浏览器 aspect-ratio 回退 */
   }
   #local-video video, #local-video canvas, #local-video .trtc-player {
     width: 100% !important; height: 100% !important; object-fit: cover !important;
@@ -379,7 +384,7 @@
   }
   /* 字幕设置弹层(App 同款底部弹层) */
   #capSheet {
-    position: fixed; inset: 0; z-index: 60;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 60;
     background: rgba(2,4,9,.6);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     display: flex; align-items: flex-end; justify-content: center;
@@ -387,6 +392,7 @@
   #capSheet[hidden] { display: none; }
   .capSheetBox {
     width: 100%; max-width: 480px;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     padding: 20px 22px 30px;
     border-radius: 26px 26px 0 0;
     background: linear-gradient(165deg, #141c2c, #0b111d);
@@ -876,9 +882,41 @@ async function toggleSwap() {
     await trtc.startLocalVideo({ view: 'local-video' }).catch(() => {});
   }
 }
-$('local-video').addEventListener('click', () => {
-  if (trtc) toggleSwap();
-});
+// 自己视频窗口:随意拖动 + 点击放大/换回(微信式)
+(function initLocalDrag() {
+  const pip = $('local-video');
+  const stage = $('stage');
+  const place = () => {
+    pip.style.left = (stage.clientWidth - pip.offsetWidth - 12) + 'px';
+    pip.style.top = (stage.clientHeight - pip.offsetHeight - 12) + 'px';
+  };
+  place();
+  window.addEventListener('resize', place);
+  let drag = null;
+  let moved = false;
+  pip.addEventListener('pointerdown', (e) => {
+    drag = { sx: e.clientX, sy: e.clientY, lx: pip.offsetLeft, ly: pip.offsetTop };
+    moved = false;
+    try { pip.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  pip.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+    if (moved) {
+      const nl = Math.max(4, Math.min(stage.clientWidth - pip.offsetWidth - 4, drag.lx + dx));
+      const nt = Math.max(4, Math.min(stage.clientHeight - pip.offsetHeight - 4, drag.ly + dy));
+      pip.style.left = nl + 'px';
+      pip.style.top = nt + 'px';
+    }
+  });
+  const up = () => {
+    if (drag && !moved && trtc) toggleSwap(); // 点击=切换主画面
+    drag = null;
+  };
+  pip.addEventListener('pointerup', up);
+  pip.addEventListener('pointercancel', () => { drag = null; });
+})();
 function startCallTimer() {
   if (callConnected) return;
   callConnected = true;
