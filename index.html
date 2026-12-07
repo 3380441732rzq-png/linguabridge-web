@@ -503,7 +503,7 @@
 
     <label for="room" id="roomLabel">房间号</label>
     <div id="roomBadge" hidden style="padding:13px 15px;border-radius:16px;border:1px solid rgba(34,211,238,.4);background:rgba(34,211,238,.08);color:#7EE3F2;font-size:16px;font-weight:600;">房间 <span id="roomBadgeVal"></span></div>
-    <input id="room" type="number" placeholder="双方填同一个数字,如 9527" value="8888">
+    <input id="room" type="text" placeholder="双方填同一个,如 9527 或 abc123" value="8888">
 
     <label for="name" id="nameLabel">昵称</label>
     <input id="name" type="text" placeholder="例如 bob" maxlength="20" value="bob">
@@ -647,7 +647,7 @@ const UI = {
     joinSub: '与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。',
     roomLabel: '房间号(数字,与对方一致)', nameLabel: '昵称', langLabel: '我的语言',
     join: '进入房间', joining: '进入中…',
-    errRoom: '房间号需为至少 5 位数字(1 万~4294967294)', errName: '请填写昵称',
+    errRoom: '房间号至少 5 位,可用数字、字母、- 和 _', errName: '请填写昵称',
     errJoin: '进房失败: ', errJoinHint: '(检查网络/房间号,若对方是 App 请确认其已进同一房间)',
     joinTip: '进入后需允许浏览器使用摄像头/麦克风。语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持(识别不了时不影响看对方字幕)。',
     waiting: '等待对方加入…', peer: '对方', peerLeft: '对方已离开',
@@ -679,7 +679,7 @@ const UI = {
     joinSub: 'Interoperates with the Android app in the same room, with real-time translated captions. No installation needed.',
     roomLabel: 'Room number (same as the other side)', nameLabel: 'Nickname', langLabel: 'My language',
     join: 'Join Call', joining: 'Joining…',
-    errRoom: 'Room number must be at least 5 digits (10000~4294967294)', errName: 'Please enter a nickname',
+    errRoom: 'Room must be at least 5 chars: letters, digits, - or _', errName: 'Please enter a nickname',
     errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
     joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
     waiting: 'Waiting for the other side…', peer: 'Peer', peerLeft: 'Peer has left',
@@ -1318,7 +1318,7 @@ function resetPip() {
 
 /* ---------- 进房/离房 ---------- */
 $('joinBtn').addEventListener('click', async () => {
-  const room = parseInt($('room').value, 10);
+  const room = ($('room').value || '').trim();
   const name = ($('name').value || '').trim();
   myLang = $('lang').value;
   // 选错模式直接拦截
@@ -1330,7 +1330,7 @@ $('joinBtn').addEventListener('click', async () => {
   myTarget = $('targetLang').value || (myLang === 'zh' ? 'en' : 'zh');
   if (myTarget === myLang) myTarget = myLang === 'zh' ? 'en' : 'zh';
   $('joinErr').textContent = '';
-  if (!room || room < 10000 || room > 4294967294) {
+  if (!/^[A-Za-z0-9_-]{5,32}$/.test(room)) {
     $('joinErr').textContent = t('errRoom'); return;
   }
   if (!name) { $('joinErr').textContent = t('errName'); return; }
@@ -1345,8 +1345,9 @@ $('joinBtn').addEventListener('click', async () => {
     trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
       $('remoteName').textContent = userId;
       $('noRemote').style.display = 'none';
-      // 双方电话接通:开始计时
+      // 双方电话接通:开始计时 + 翻译功能此刻才启用
       startCallTimer();
+      startAsr();
     });
     trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
       // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
@@ -1372,7 +1373,7 @@ $('joinBtn').addEventListener('click', async () => {
       sdkAppId: SDK_APP_ID,
       userId: myUserId,
       userSig,
-      roomId: room,
+      strRoomId: room,
       scene: TRTC.TYPE.SCENE_RTC,
       enableAutoPlayDialog: true,
     });
@@ -1394,7 +1395,6 @@ $('joinBtn').addEventListener('click', async () => {
     $('joinScreen').classList.remove('active');
     $('callScreen').classList.add('active');
     initPip();
-    startAsr();
     requestWakeLock();
   } catch (e) {
     console.error(e);
