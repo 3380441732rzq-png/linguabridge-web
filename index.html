@@ -631,6 +631,7 @@ const UI = {
   zh: {
     lockTitle: '语桥 LinguaBridge',
     lockBadge: '安全加密通道', unlock: '解锁进入',
+    inviteBad: '邀请链接无效或已过期', inviteOk: '邀请模式 · 房间已自动填入',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
     pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
     errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
@@ -661,6 +662,7 @@ const UI = {
   en: {
     lockTitle: 'LinguaBridge',
     lockBadge: 'Encrypted channel', unlock: 'Unlock',
+    inviteBad: 'Invite link invalid or expired', inviteOk: 'Invite mode · room prefilled',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
     pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
     errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
@@ -790,6 +792,36 @@ $('unlockBtn').addEventListener('click', async () => {
   if (!unlocked) return;
   $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
+})();
+
+// 一次性邀请链接:?invite=TOKEN 免密码直接进加入页并预填房间号
+(async function checkInvite() {
+  const qs = new URLSearchParams(location.search);
+  const token = qs.get('invite');
+  const room = qs.get('room');
+  if (!token && !room) return;
+  if (token) {
+    try {
+      const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token));
+      const j = await r.json();
+      if (j.ok && j.roomId) {
+        $('room').value = j.roomId;
+        $('lockScreen').classList.remove('active');
+        $('joinScreen').classList.add('active');
+        try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+        return;
+      }
+    } catch (e) {}
+    // 令牌无效/过期:留在密码页并提示
+    $('lockErr').textContent = t('inviteBad');
+    return;
+  }
+  if (room && /^\d+$/.test(room)) {
+    $('room').value = room;
+    $('lockScreen').classList.remove('active');
+    $('joinScreen').classList.add('active');
+    try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+  }
 })();
 
 let trtc = null;
