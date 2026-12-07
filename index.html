@@ -453,15 +453,15 @@
     background: none; border: 0; cursor: pointer; padding: 0;
   }
   .ctl .circle {
-    width: 58px; height: 58px; border-radius: 50%;
+    width: 42px; height: 42px; border-radius: 50%;
     background: rgba(255,255,255,.16);
     display: flex; align-items: center; justify-content: center;
   }
-  .ctl .circle .mi { color: #fff; font-size: 28px; }
-  .ctl span { font-size: 12px; color: rgba(255,255,255,.72); }
+  .ctl .circle .mi { color: #fff; font-size: 21px; }
+  .ctl span { font-size: 10.5px; color: rgba(255,255,255,.72); }
   .ctl.off .circle { background: rgba(0,0,0,.55); }
   .ctl.danger .circle { background: #e53935; }
-  .ctl.danger .circle .mi { font-size: 30px; }
+  .ctl.danger .circle .mi { font-size: 23px; }
   .ctl.danger span { color: #ffcdd2; }
   #asrHint {
     position: absolute; left: 0; right: 0; top: 44px; z-index: 6;
@@ -590,7 +590,6 @@
     <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span id="camLabel">摄像头</span></button>
     <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span id="flipLabel">翻转</span></button>
     <button class="ctl" id="qBtn"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">超清</span></button>
-    <button class="ctl" id="pipBtn" hidden><span class="circle"><i class="mi">picture_in_picture_alt</i></span><span>小窗</span></button>
     <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span id="leaveLabel">挂断</span></button>
   </div>
 </div>
@@ -1254,64 +1253,6 @@ function startAsr() {
 }
 
 /* ---------- 通话小窗(Document PiP,Chrome 116+):切到小窗继续视频通话 ---------- */
-let pipWindow = null;
-let pipUserId = '';
-let pipStreamType = '';
-function pipSupported() {
-  return typeof documentPictureInPicture !== 'undefined' &&
-    typeof documentPictureInPicture.requestWindow === 'function';
-}
-async function enterPip() {
-  if (!trtc || pipWindow) return;
-  try {
-    pipWindow = await documentPictureInPicture.requestWindow({
-      width: 340, height: 520,
-    });
-  } catch (e) { pipWindow = null; return; }
-  const d = pipWindow.document;
-  d.body.style.cssText =
-    'margin:0;background:#000;width:100vw;height:100vh;overflow:hidden';
-  d.body.innerHTML =
-    '<div id="pipVideo" style="width:100%;height:100%;"></div>' +
-    '<div id="pipCap" style="position:fixed;left:8px;right:8px;bottom:8px;' +
-    'display:flex;flex-direction:column-reverse;gap:4px;font:600 13px/1.4 system-ui;"></div>' +
-    '<button id="pipBack" style="position:fixed;top:8px;right:8px;border:0;' +
-    'background:rgba(0,0,0,.55);color:#fff;border-radius:14px;padding:4px 12px;' +
-    'font-size:12px;">返回</button>';
-  // 远端画面在小窗里重新渲染
-  const view = d.getElementById('pipVideo');
-  if (pipUserId) {
-    try {
-      await trtc.startRemoteVideo({ userId: pipUserId, streamType: pipStreamType, view });
-    } catch (e) {}
-  }
-  // 字幕同步显示到小窗
-  const syncCaps = () => {
-    const src = $('captions').children;
-    const dst = d.getElementById('pipCap');
-    dst.innerHTML = '';
-    for (let i = Math.max(0, src.length - 3); i < src.length; i++) {
-      const clone = src[i].cloneNode(true);
-      clone.style.maxWidth = '100%';
-      dst.prepend(clone);
-    }
-  };
-  const capObserver = new MutationObserver(syncCaps);
-  capObserver.observe($('captions'), { childList: true, subtree: true, characterData: true });
-  syncCaps();
-  d.getElementById('pipBack').addEventListener('click', () => pipWindow.close());
-  pipWindow.addEventListener('pagehide', () => {
-    // 小窗关闭:远端画面回到主页面
-    if (pipUserId && trtc) {
-      trtc.startRemoteVideo({ userId: pipUserId, streamType: pipStreamType, view: $('remoteArea') })
-        .catch(() => {});
-    }
-    capObserver.disconnect();
-    pipWindow = null;
-  });
-}
-$('pipBtn').addEventListener('click', enterPip);
-if (pipSupported()) $('pipBtn').hidden = false;
 
 /* ---------- 本地小窗:拖动 + 隐藏/显示 ---------- */
 function initPip() {
@@ -1574,7 +1515,6 @@ $('leaveBtn').addEventListener('click', async () => {
   swapped = false;
   $('callTimer').hidden = true;
   $('callTimer').textContent = '00:00:00';
-  if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
   $('camBtn').style.display = '';
   $('flipBtn').style.display = '';
