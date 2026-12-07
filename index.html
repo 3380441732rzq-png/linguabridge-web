@@ -344,7 +344,7 @@
     width: 26%; aspect-ratio: 3 / 4; max-width: 180px;
     border-radius: 12px; overflow: hidden; background: #23272e;
     box-shadow: 0 2px 12px rgba(0,0,0,.55);
-    display: none; /* 小窗组件已删除:本地画面只推流不显示 */
+    cursor: pointer; /* 点小窗:放大自己 / 再点换回(微信式) */
   }
   #local-video video, #local-video canvas, #local-video .trtc-player {
     width: 100% !important; height: 100% !important; object-fit: cover !important;
@@ -425,6 +425,9 @@
     flex: 1; overflow-y: auto; padding: 2px 12px 10px;
     display: flex; flex-direction: column; gap: 6px;
   }
+  /* 字幕栏收起 → 视频全屏(点标题栏切换) */
+  #captionPanel.collapsed { height: 30px !important; }
+  #captionPanel.collapsed #captions { display: none; }
   /* 气泡:我=右,对方=左;颜色可调(CSS 变量) */
   :root {
     --cap-t: 16px;      /* 译文字号 */
@@ -846,6 +849,7 @@ let myTarget = 'en';
 let callSeconds = 0;
 let callTimerInt = null;
 let callConnected = false;
+let swapped = false; // false=对方大自己小;true=自己大对方小(点小窗切换)
 function fmtCallTime() {
   const h = Math.floor(callSeconds / 3600);
   const m = Math.floor((callSeconds % 3600) / 60);
@@ -853,6 +857,29 @@ function fmtCallTime() {
   const two = (v) => String(v).padStart(2, '0');
   return two(h) + ':' + two(m) + ':' + two(sec);
 }
+async function toggleSwap() {
+  swapped = !swapped;
+  if (swapped) {
+    // 自己放大:本地渲染到大容器,对方渲染进小窗
+    await trtc.startLocalVideo({ view: 'remoteArea' }).catch(() => {});
+    if (pipUserId) {
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType, view: 'local-video',
+      }).catch(() => {});
+    }
+  } else {
+    // 换回:对方回大容器,自己回小窗
+    if (pipUserId) {
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType, view: 'remoteArea',
+      }).catch(() => {});
+    }
+    await trtc.startLocalVideo({ view: 'local-video' }).catch(() => {});
+  }
+}
+$('local-video').addEventListener('click', () => {
+  if (trtc) toggleSwap();
+});
 function startCallTimer() {
   if (callConnected) return;
   callConnected = true;
@@ -952,7 +979,10 @@ function refreshSwatches() {
 }
 function openCapSheet() { $('capSheet').hidden = false; }
 function closeCapSheet() { $('capSheet').hidden = true; }
-$('capSetBtn').onclick = openCapSheet;
+$('capSetBtn').onclick = (e) => { e.stopPropagation(); openCapSheet(); };
+$('captionTop').addEventListener('click', () => {
+  $('captionPanel').classList.toggle('collapsed');
+});
 $('csFont').addEventListener('input', () => {
   capCfg.t = parseInt($('csFont').value, 10);
   applyCapCfg(); saveCapCfg();
@@ -1539,6 +1569,7 @@ $('leaveBtn').addEventListener('click', async () => {
   if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
   callConnected = false;
   callSeconds = 0;
+  swapped = false;
   $('callTimer').hidden = true;
   $('callTimer').textContent = '00:00:00';
   if (pipWindow) { try { pipWindow.close(); } catch (e) {} }
