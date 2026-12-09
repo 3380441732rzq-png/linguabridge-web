@@ -988,6 +988,7 @@ let micOn = true, camOn = true;
 let seq = 0;
 let recognition = null;
 let recognizing = false;
+let recSessionId = 0; // 识别会话代号:重连后旧会话自动作废,防止同一句话翻译两遍
 let qIdx = 2; // 清晰度档位(applyUiLang 会用到,须在顶部声明)
 try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
 const captionMap = new Map();   // id -> {target, speaker}
@@ -1226,6 +1227,7 @@ function startAsr() {
     $('asrHint').textContent = t('asrUnsupported');
     return;
   }
+  const sid = ++recSessionId; // 新会话;旧会话的 onend 检测到代号不匹配就彻底停止
   try { recognition = new SR(); } catch (e) { return; }
   recognition.lang = LANG_BCP47[myLang] || 'en-US';
   // 等一句话说完(停顿)再翻译整句:continuous=false,识别到停顿即结束会话,
@@ -1307,6 +1309,8 @@ function startAsr() {
     }
   };
   recognition.onend = () => {
+    // 已被新会话取代(如重连后再次触发):旧会话彻底退出,不再监听、不再发送
+    if (recSessionId !== sid) return;
     // 一句说完:整句翻译一次
     if (pendingFinal) {
       processSentence(pendingFinal);
