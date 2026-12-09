@@ -330,6 +330,10 @@
     position: absolute; left: 12px; top: 12px; z-index: 5; font-size: 13px;
     background: rgba(0,0,0,.45); color: #fff; padding: 3px 10px; border-radius: 12px;
   }
+  #roomBadge {
+    position: absolute; left: 12px; top: 42px; z-index: 5; font-size: 12px;
+    background: rgba(0,0,0,.45); color: #9fd8d2; padding: 3px 10px; border-radius: 12px;
+  }
   #callTimer {
     position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
     z-index: 5; font-size: 13px; color: #fff;
@@ -581,6 +585,7 @@
     <div id="remoteArea"></div>
     <div id="noRemote"><i class="mi">person_outline</i><div id="noRemoteText">等待对方加入…</div></div>
     <div id="remoteName">对方</div>
+    <div id="roomBadge" hidden></div>
     <div id="callTimer" hidden>00:00:00</div>
     <div id="asrHint" hidden></div>
     <div id="local-video"></div>
@@ -671,6 +676,7 @@ const UI = {
     capSettings: '字幕设置', fontSize: '字号', myBubble: '我的气泡颜色',
     peerBubble: '对方气泡颜色', capHeight: '字幕区高度', failedSuffix: '(原文 · 翻译失败)',
     ql: ['标清', '高清', '超清'],
+    roomTag: '房间', remoteVideoMissing: '对方画面未到达:对方摄像头可能没开或网络受限',
     asrUnsupported: '此浏览器不支持语音识别(不影响通话与看对方字幕)',
     asrDenied: '语音识别被拒绝(可能需重新授权麦克风)',
     recognizing: '识别中: ', translating: '翻译中', failedSuffix: '(原文 · 翻译失败)',
@@ -699,6 +705,7 @@ const UI = {
     join: 'Join Call', joining: 'Joining…',
     errRoom: 'Room must be at least 5 chars: letters, digits, - or _', errName: 'Please enter a nickname',
     errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
+    roomTag: 'Room', remoteVideoMissing: 'No video from the other side: their camera may be off or network is limited',
     joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
     waiting: 'Waiting for the other side…', peer: 'Peer', peerLeft: 'Peer has left',
     me: 'Me', live: 'Me · Live translate',
@@ -1363,6 +1370,26 @@ let currentRoom = '';
 let lastConnState = '';
 let autoRejoining = false;
 let lastRejoinAt = 0;
+let remoteVideoSeen = false;
+let videoWaitTimer = null;
+function showVideoHint(text) {
+  let el = document.getElementById('videoHint');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'videoHint';
+    el.style.cssText = 'position:absolute;left:12px;right:12px;bottom:14px;z-index:20;' +
+      'background:rgba(0,0,0,.65);color:#fff;font-size:13px;padding:8px 12px;' +
+      'border-radius:8px;text-align:center;pointer-events:none;';
+    const stage = document.getElementById('stage');
+    if (stage) stage.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.display = 'block';
+}
+function hideVideoHint() {
+  const el = document.getElementById('videoHint');
+  if (el) el.style.display = 'none';
+}
 function bindTrtcEvents() {
   trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
     $('remoteName').textContent = userId;
@@ -1370,9 +1397,20 @@ function bindTrtcEvents() {
     // 双方电话接通:开始计时 + 翻译功能此刻才启用
     startCallTimer();
     startAsr();
+    // 视频模式诊断:10 秒内没收到对方视频,提示对方摄像头可能没开
+    remoteVideoSeen = false;
+    hideVideoHint();
+    if (videoWaitTimer) clearTimeout(videoWaitTimer);
+    videoWaitTimer = setTimeout(() => {
+      if (!remoteVideoSeen && inCall && callMode === 'video') {
+        showVideoHint(t('remoteVideoMissing'));
+      }
+    }, 10000);
   });
   trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
     // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
+    remoteVideoSeen = true;
+    hideVideoHint();
     pipUserId = userId;
     pipStreamType = streamType;
     trtc.startRemoteVideo({ userId, streamType, view: 'remoteArea' }).catch(() => {});
@@ -1391,6 +1429,7 @@ function bindTrtcEvents() {
   trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
     $('remoteName').textContent = t('peerLeft');
     $('noRemote').style.display = 'flex';
+    hideVideoHint();
   });
 }
 
@@ -1435,6 +1474,7 @@ async function autoRejoin(roomStr) {
       // 房主已挂断,链接已销毁
       inCall = false;
       currentRoom = '';
+      $('roomBadge').hidden = true;
       $('joinErr').textContent = t('inviteBad');
       $('callScreen').classList.remove('active');
       $('joinScreen').classList.add('active');
@@ -1474,6 +1514,8 @@ async function autoRejoin(roomStr) {
     await autoSelectSpeaker();
     inCall = true;
     currentRoom = roomStr;
+    $('roomBadge').textContent = t('roomTag') + ' ' + roomStr;
+    $('roomBadge').hidden = false;
     lastConnState = '';
     hideReconnectOverlay();
     $('joinScreen').classList.remove('active');
@@ -1483,6 +1525,7 @@ async function autoRejoin(roomStr) {
     console.error(e);
     inCall = false;
     currentRoom = '';
+    $('roomBadge').hidden = true;
     if (trtc) { try { trtc.destroy(); } catch (x) {} trtc = null; }
     $('joinErr').textContent = t('errJoin');
     $('callScreen').classList.remove('active');
@@ -1577,6 +1620,8 @@ $('joinBtn').addEventListener('click', async () => {
     await autoSelectSpeaker();
     inCall = true;
     currentRoom = room;
+    $('roomBadge').textContent = t('roomTag') + ' ' + room;
+    $('roomBadge').hidden = false;
     try {
       sessionStorage.setItem('lbRoom', room);
       sessionStorage.setItem('lbCallMode', callMode);
@@ -1716,11 +1761,14 @@ $('leaveBtn').addEventListener('click', async () => {
     sessionStorage.removeItem('lbAutoRejoin');
   } catch (e) {}
   if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
+  if (videoWaitTimer) { clearTimeout(videoWaitTimer); videoWaitTimer = null; }
+  hideVideoHint();
   callConnected = false;
   callSeconds = 0;
   swapped = false;
   $('callTimer').hidden = true;
   $('callTimer').textContent = '00:00:00';
+  $('roomBadge').hidden = true;
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
   $('camBtn').style.display = '';
   $('flipBtn').style.display = '';
