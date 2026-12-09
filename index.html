@@ -982,6 +982,7 @@ let seq = 0;
 let recognition = null;
 let recognizing = false;
 let qIdx = 2; // 清晰度档位(applyUiLang 会用到,须在顶部声明)
+try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
 const captionMap = new Map();   // id -> {target, speaker}
 const MAX_CAPTIONS = 200;
 
@@ -1361,6 +1362,7 @@ function resetPip() {
 let currentRoom = '';
 let lastConnState = '';
 let autoRejoining = false;
+let lastRejoinAt = 0;
 function bindTrtcEvents() {
   trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
     $('remoteName').textContent = userId;
@@ -1417,6 +1419,8 @@ async function autoSelectSpeaker() {
 // 房主点击挂断销毁链接后,重连会失败并回到加入页
 async function autoRejoin(roomStr) {
   if (autoRejoining) return;
+  if (Date.now() - lastRejoinAt < 8000) return; // 防抖:8 秒内不重复重连
+  lastRejoinAt = Date.now();
   autoRejoining = true;
   $('joinBtn').disabled = true;
   $('joinBtn').textContent = '重连中…';
@@ -1441,6 +1445,11 @@ async function autoRejoin(roomStr) {
       SDK_APP_ID = st.sdkAppId || SDK_APP_ID || 1600171593;
       trtc = TRTC.create();
       bindTrtcEvents();
+    } else {
+      // 复用实例重进:必须先彻底退出旧会话,否则画面/声音起不来
+      try { await trtc.exitRoom(); } catch (e) {}
+      try { await trtc.stopLocalVideo(); } catch (e) {}
+      try { await trtc.stopLocalAudio(); } catch (e) {}
     }
     const userSig = await genUserSig(myUserId);
     await trtc.enterRoom({
@@ -1449,12 +1458,13 @@ async function autoRejoin(roomStr) {
       userSig,
       strRoomId: roomStr,
       scene: TRTC.TYPE.SCENE_RTC,
-      enableAutoPlayDialog: false,
+      enableAutoPlayDialog: true,
     });
     if (callMode === 'video') {
       $('camBtn').style.display = '';
       $('flipBtn').style.display = '';
-      await trtc.startLocalVideo({ view: 'local-video' });
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: profiles[qIdx] } });
+      try { await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1557,7 +1567,8 @@ $('joinBtn').addEventListener('click', async () => {
       return;
     }
     if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video' });
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: profiles[qIdx] } });
+      try { await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1641,6 +1652,7 @@ const profiles = ['480p', '720p', '1080p'];
 $('qBtn').addEventListener('click', async () => {
   qIdx = (qIdx + 1) % profiles.length;
   $('qLabel').textContent = t('ql')[qIdx];
+  try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
   if (!trtc) return;
   try {
     await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } });
