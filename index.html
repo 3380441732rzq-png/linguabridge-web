@@ -598,6 +598,7 @@
     <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span id="camLabel">摄像头</span></button>
     <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span id="flipLabel">翻转</span></button>
     <button class="ctl" id="qBtn"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">超清</span></button>
+    <button class="ctl" id="spkBtn" title="切换输出设备(蓝牙耳机)"><span class="circle"><i class="mi">speaker</i></span><span id="spkLabel">扬声器</span></button>
     <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span id="leaveLabel">挂断</span></button>
   </div>
 </div>
@@ -822,13 +823,32 @@ $('unlockBtn').addEventListener('click', async () => {
   if (!token && !room) return;
   if (token) {
     try {
-      const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token));
+      // 带上本会话 userId:同一用户刷新/重进不会被判为"已被使用"
+      let uid = '';
+      try { uid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
+      const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token) +
+        '&userId=' + encodeURIComponent(uid));
       const j = await r.json();
       if (j.ok) {
         hostMode = j.mode || 'video';
         inviteToken = token;
         joinAllowed = true;
         enterInviteMode('');
+        // 通话中被系统杀后台/页面重载:自动恢复通话(不弹任何提示)
+        let autoFlag = '';
+        try { autoFlag = sessionStorage.getItem('lbAutoRejoin') || ''; } catch (e) {}
+        if (autoFlag === '1') {
+          const savedRoom = sessionStorage.getItem('lbRoom') || '';
+          const savedMode = sessionStorage.getItem('lbCallMode') || 'video';
+          const savedUid = sessionStorage.getItem('lbUserId') || '';
+          if (savedRoom && savedUid) {
+            myUserId = savedUid;
+            callMode = savedMode === 'voice' ? 'voice' : 'video';
+            $('room').value = savedRoom;
+            autoRejoin(savedRoom);
+            return;
+          }
+        }
         return;
       }
     } catch (e) {}
@@ -1337,6 +1357,133 @@ function resetPip() {
   $('showSelf').hidden = true;
 }
 
+/* ---------- 事件绑定 / 自动重连 / 输出设备 ---------- */
+let currentRoom = '';
+let lastConnState = '';
+let autoRejoining = false;
+function bindTrtcEvents() {
+  trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
+    $('remoteName').textContent = userId;
+    $('noRemote').style.display = 'none';
+    // 双方电话接通:开始计时 + 翻译功能此刻才启用
+    startCallTimer();
+    startAsr();
+  });
+  trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
+    // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
+    pipUserId = userId;
+    pipStreamType = streamType;
+    trtc.startRemoteVideo({ userId, streamType, view: 'remoteArea' }).catch(() => {});
+  });
+  trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
+  // 连接状态变化:断线只提示重连,绝不自动挂断
+  trtc.on(TRTC.EVENT.CONNECTION_STATE_CHANGED, (ev) => {
+    lastConnState = ev.state || '';
+    if (ev.state === 'DISCONNECTED' && inCall) {
+      showReconnectOverlay();
+    }
+    if (ev.state === 'CONNECTED' && inCall) {
+      hideReconnectOverlay();
+    }
+  });
+  trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
+    $('remoteName').textContent = t('peerLeft');
+    $('noRemote').style.display = 'flex';
+  });
+}
+
+// 输出设备:有蓝牙耳机时自动切过去;没有蓝牙/蓝牙断开时用系统默认外放,
+// 绝不影响正常使用。手动选过的设备会被记住。
+async function autoSelectSpeaker() {
+  if (!trtc || !trtc.getSpeakerList || !trtc.setCurrentSpeaker) return;
+  try {
+    const list = await trtc.getSpeakerList();
+    if (!list || !list.length) return;
+    let saved = '';
+    try { saved = sessionStorage.getItem('lbSpk') || ''; } catch (e) {}
+    const pick = list.find((d) => d.deviceId === saved) ||
+      list.find((d) => /bluetooth|蓝牙|airpods|earbuds|headset|耳机/i.test(String(d.label || '')));
+    if (pick && pick.deviceId) {
+      await trtc.setCurrentSpeaker({ deviceId: pick.deviceId });
+    } else if (saved && list[0] && list[0].deviceId) {
+      // 之前选过的设备(如蓝牙耳机)已经不在了:回到系统默认外放,并清掉记忆
+      try { await trtc.setCurrentSpeaker({ deviceId: list[0].deviceId }); } catch (e) {}
+      try { sessionStorage.removeItem('lbSpk'); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+// 切后台/页面重载后自动重连:同一 userId 重复消费同一令牌(服务端允许同人重连),
+// 房主点击挂断销毁链接后,重连会失败并回到加入页
+async function autoRejoin(roomStr) {
+  if (autoRejoining) return;
+  autoRejoining = true;
+  $('joinBtn').disabled = true;
+  $('joinBtn').textContent = '重连中…';
+  try {
+    const cr = await fetch(SERVER_URL + '/invite-consume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken, userId: myUserId, room: roomStr }),
+    });
+    const cj = await cr.json();
+    if (!cj.ok) {
+      // 房主已挂断,链接已销毁
+      inCall = false;
+      currentRoom = '';
+      $('joinErr').textContent = t('inviteBad');
+      $('callScreen').classList.remove('active');
+      $('joinScreen').classList.add('active');
+      return;
+    }
+    if (!trtc) {
+      const st = await fetch(SERVER_URL + '/status').then((r) => r.json()).catch(() => ({}));
+      SDK_APP_ID = st.sdkAppId || SDK_APP_ID || 1600171593;
+      trtc = TRTC.create();
+      bindTrtcEvents();
+    }
+    const userSig = await genUserSig(myUserId);
+    await trtc.enterRoom({
+      sdkAppId: SDK_APP_ID,
+      userId: myUserId,
+      userSig,
+      strRoomId: roomStr,
+      scene: TRTC.TYPE.SCENE_RTC,
+      enableAutoPlayDialog: false,
+    });
+    if (callMode === 'video') {
+      $('camBtn').style.display = '';
+      $('flipBtn').style.display = '';
+      await trtc.startLocalVideo({ view: 'local-video' });
+    } else {
+      $('camBtn').style.display = 'none';
+      $('flipBtn').style.display = 'none';
+    }
+    await trtc.startLocalAudio();
+    if (!micOn) { try { trtc.updateLocalAudio({ mute: true }); } catch (e) {} }
+    await autoSelectSpeaker();
+    inCall = true;
+    currentRoom = roomStr;
+    lastConnState = '';
+    hideReconnectOverlay();
+    $('joinScreen').classList.remove('active');
+    $('callScreen').classList.add('active');
+    requestWakeLock();
+  } catch (e) {
+    console.error(e);
+    inCall = false;
+    currentRoom = '';
+    if (trtc) { try { trtc.destroy(); } catch (x) {} trtc = null; }
+    $('joinErr').textContent = t('errJoin');
+    $('callScreen').classList.remove('active');
+    $('joinScreen').classList.add('active');
+  } finally {
+    autoRejoining = false;
+    $('joinBtn').disabled = false;
+    $('joinBtn').textContent = '进入房间';
+  }
+}
+
 /* ---------- 进房/离房 ---------- */
 $('joinBtn').addEventListener('click', async () => {
   const room = ($('room').value || '').trim();
@@ -1394,33 +1541,7 @@ $('joinBtn').addEventListener('click', async () => {
     SDK_APP_ID = st.sdkAppId || 1600171593;
     const userSig = await genUserSig(myUserId);
     trtc = TRTC.create();
-    trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
-      $('remoteName').textContent = userId;
-      $('noRemote').style.display = 'none';
-      // 双方电话接通:开始计时 + 翻译功能此刻才启用
-      startCallTimer();
-      startAsr();
-    });
-    trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
-      // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
-      pipUserId = userId;
-      pipStreamType = streamType;
-      trtc.startRemoteVideo({ userId, streamType, view: 'remoteArea' }).catch(() => {});
-    });
-    trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
-    // 连接状态变化:断线只提示重连,绝不自动挂断
-    trtc.on(TRTC.EVENT.CONNECTION_STATE_CHANGED, (ev) => {
-      if (ev.state === 'DISCONNECTED' && inCall) {
-        showReconnectOverlay();
-      }
-      if (ev.state === 'CONNECTED' && inCall) {
-        hideReconnectOverlay();
-      }
-    });
-    trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
-      $('remoteName').textContent = t('peerLeft');
-      $('noRemote').style.display = 'flex';
-    });
+    bindTrtcEvents();
     await trtc.enterRoom({
       sdkAppId: SDK_APP_ID,
       userId: myUserId,
@@ -1442,7 +1563,14 @@ $('joinBtn').addEventListener('click', async () => {
       $('flipBtn').style.display = 'none';
     }
     await trtc.startLocalAudio();
+    await autoSelectSpeaker();
     inCall = true;
+    currentRoom = room;
+    try {
+      sessionStorage.setItem('lbRoom', room);
+      sessionStorage.setItem('lbCallMode', callMode);
+      sessionStorage.setItem('lbAutoRejoin', '1');
+    } catch (e) {}
     $('joinScreen').classList.remove('active');
     $('callScreen').classList.add('active');
     requestWakeLock();
@@ -1456,6 +1584,20 @@ $('joinBtn').addEventListener('click', async () => {
   }
 });
 
+$('spkBtn').addEventListener('click', async () => {
+  if (!trtc || !trtc.getSpeakerList || !trtc.setCurrentSpeaker) return;
+  try {
+    const list = await trtc.getSpeakerList();
+    if (!list || !list.length) return;
+    const labels = list.map((d, i) => (i + 1) + '. ' + (d.label || d.deviceId));
+    const pick = prompt('选择输出设备(输入序号):\n' + labels.join('\n'));
+    const idx = parseInt(pick, 10) - 1;
+    if (idx >= 0 && idx < list.length && list[idx].deviceId) {
+      await trtc.setCurrentSpeaker({ deviceId: list[idx].deviceId });
+      try { sessionStorage.setItem('lbSpk', list[idx].deviceId); } catch (e) {}
+    }
+  } catch (e) {}
+});
 $('micBtn').addEventListener('click', () => {
   micOn = !micOn;
   $('micBtn').classList.toggle('off', !micOn);
@@ -1543,12 +1685,24 @@ async function requestWakeLock() {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && inCall) requestWakeLock();
+  if (document.visibilityState === 'visible' && inCall) {
+    requestWakeLock();
+    // 后台期间连接断掉:自动重新进房恢复通话
+    if (trtc && lastConnState === 'DISCONNECTED' && currentRoom) {
+      autoRejoin(currentRoom);
+    }
+  }
 });
 $('leaveBtn').addEventListener('click', async () => {
   inCall = false;
   recognizing = false;
   abortSpec();
+  currentRoom = '';
+  try {
+    sessionStorage.removeItem('lbRoom');
+    sessionStorage.removeItem('lbCallMode');
+    sessionStorage.removeItem('lbAutoRejoin');
+  } catch (e) {}
   if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
   callConnected = false;
   callSeconds = 0;
