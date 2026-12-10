@@ -675,7 +675,7 @@ const UI = {
     mic: '麦克风', cam: '摄像头', flip: '翻转', hangup: '挂断', showSelf: '显示自己',
     capSettings: '字幕设置', fontSize: '字号', myBubble: '我的气泡颜色',
     peerBubble: '对方气泡颜色', capHeight: '字幕区高度', failedSuffix: '(原文 · 翻译失败)',
-    ql: ['标清', '高清', '超清'],
+    ql: ['流畅', '高清'],
     roomTag: '房间', remoteVideoMissing: '对方画面未到达:对方摄像头可能没开或网络受限',
     asrUnsupported: '此浏览器不支持语音识别(不影响通话与看对方字幕)',
     asrDenied: '语音识别被拒绝(可能需重新授权麦克风)',
@@ -713,7 +713,7 @@ const UI = {
     mic: 'Mic', cam: 'Camera', flip: 'Flip', hangup: 'Hang up', showSelf: 'Show me',
     capSettings: 'Caption settings', fontSize: 'Font size', myBubble: 'My bubble color',
     peerBubble: 'Peer bubble color', capHeight: 'Caption area height', failedSuffix: '(original · translation failed)',
-    ql: ['Low', 'HD', 'FHD'],
+    ql: ['Smooth', 'HD'],
     asrUnsupported: 'Speech recognition is not supported in this browser (calls and captions from the other side still work)',
     asrDenied: 'Speech recognition denied (microphone permission may need re-granting)',
     recognizing: 'Listening: ', translating: 'Translating', failedSuffix: '(original · translation failed)',
@@ -901,6 +901,7 @@ async function toggleSwap() {
     if (pipUserId) {
       await trtc.startRemoteVideo({
         userId: pipUserId, streamType: pipStreamType, view: 'local-video',
+        option: { small: qIdx === 0 },
       }).catch((e) => console.warn('swap remote->pip fail', e));
     }
   } else {
@@ -908,6 +909,7 @@ async function toggleSwap() {
     if (pipUserId) {
       await trtc.startRemoteVideo({
         userId: pipUserId, streamType: pipStreamType, view: 'remoteArea',
+        option: { small: qIdx === 0 },
       }).catch((e) => console.warn('swap remote->big fail', e));
     }
     await trtc.startLocalVideo({ view: 'local-video' }).catch((e) => console.warn('swap local->pip fail', e));
@@ -991,8 +993,8 @@ let seq = 0;
 let recognition = null;
 let recognizing = false;
 let recSessionId = 0; // 识别会话代号:重连后旧会话自动作废,防止同一句话翻译两遍
-let qIdx = 2; // 清晰度档位(applyUiLang 会用到,须在顶部声明)
-try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
+let qIdx = 1; // 观看清晰度:0=流畅(小流) 1=高清(主路)
+try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 1) qIdx = _q; } catch (e) {}
 const captionMap = new Map();   // id -> {target, speaker}
 const MAX_CAPTIONS = 200;
 
@@ -1422,6 +1424,7 @@ function bindTrtcEvents() {
     trtc.startRemoteVideo({
       userId, streamType,
       view: swapped ? 'local-video' : 'remoteArea',
+      option: { small: qIdx === 0 },
     }).catch((e) => console.warn('startRemoteVideo fail', e));
   });
   trtc.on(TRTC.EVENT.REMOTE_VIDEO_UNAVAILABLE, () => {
@@ -1521,8 +1524,8 @@ async function autoRejoin(roomStr) {
     if (callMode === 'video') {
       $('camBtn').style.display = '';
       $('flipBtn').style.display = '';
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: profiles[qIdx] } });
-      try { await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: '720p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1628,8 +1631,8 @@ $('joinBtn').addEventListener('click', async () => {
       return;
     }
     if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: profiles[qIdx] } });
-      try { await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: '720p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1710,22 +1713,26 @@ $('flipBtn').addEventListener('click', async () => {
     console.warn('flip camera failed', e);
   }
 });
-// 清晰度切换:标清 480p → 高清 720p → 超清 1080p 循环
-const profiles = ['480p', '720p', '1080p'];
+// 清晰度切换:调节「自己看到的对方画面」——流畅(小流)/ 高清(主路)
 $('qBtn').addEventListener('click', async () => {
-  qIdx = (qIdx + 1) % profiles.length;
+  qIdx = qIdx === 0 ? 1 : 0;
   $('qLabel').textContent = t('ql')[qIdx];
   try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
-  if (!trtc) return;
+  if (!trtc || !pipUserId) return; // 对方未进房时记住档位,进房后生效
+  const opt = { small: qIdx === 0 };
   try {
-    await trtc.updateLocalVideo({ option: { profile: profiles[qIdx] } });
+    await trtc.updateRemoteVideo({
+      userId: pipUserId, streamType: pipStreamType, option: opt,
+    });
   } catch (e) {
-    // 部分版本不支持热更新 profile:重启本地视频应用新档位
-    console.warn('update profile failed, restarting local video', e);
+    console.warn('update remote quality failed, rebinding', e);
     try {
-      await trtc.stopLocalVideo();
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: profiles[qIdx] } });
-    } catch (e2) { console.warn('restart local video failed', e2); }
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType,
+        view: swapped ? 'local-video' : 'remoteArea',
+        option: opt,
+      });
+    } catch (e2) { console.warn('rebind remote video failed', e2); }
   }
 });
 function showReconnectOverlay() {
