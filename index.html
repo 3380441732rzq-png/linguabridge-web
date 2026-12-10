@@ -884,6 +884,8 @@ let callSeconds = 0;
 let callTimerInt = null;
 let callConnected = false;
 let swapped = false; // false=对方大自己小;true=自己大对方小(点小窗切换)
+let pipUserId = null; // 远端用户(小窗切换复用)
+let pipStreamType = null;
 function fmtCallTime() {
   const h = Math.floor(callSeconds / 3600);
   const m = Math.floor((callSeconds % 3600) / 60);
@@ -895,20 +897,20 @@ async function toggleSwap() {
   swapped = !swapped;
   if (swapped) {
     // 自己放大:本地渲染到大容器,对方渲染进小窗
-    await trtc.startLocalVideo({ view: 'remoteArea' }).catch(() => {});
+    await trtc.startLocalVideo({ view: 'remoteArea' }).catch((e) => console.warn('swap local->big fail', e));
     if (pipUserId) {
       await trtc.startRemoteVideo({
         userId: pipUserId, streamType: pipStreamType, view: 'local-video',
-      }).catch(() => {});
+      }).catch((e) => console.warn('swap remote->pip fail', e));
     }
   } else {
     // 换回:对方回大容器,自己回小窗
     if (pipUserId) {
       await trtc.startRemoteVideo({
         userId: pipUserId, streamType: pipStreamType, view: 'remoteArea',
-      }).catch(() => {});
+      }).catch((e) => console.warn('swap remote->big fail', e));
     }
-    await trtc.startLocalVideo({ view: 'local-video' }).catch(() => {});
+    await trtc.startLocalVideo({ view: 'local-video' }).catch((e) => console.warn('swap local->pip fail', e));
   }
 }
 // 自己视频窗口:随意拖动 + 点击放大/换回(微信式)
@@ -1412,12 +1414,22 @@ function bindTrtcEvents() {
     }, 10000);
   });
   trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
-    // 单一远端画面,统一渲染到全屏容器(小窗切换时复用 userId/streamType)
+    // 单一远端画面,统一渲染(感知小窗切换状态,避免两路流挤同一容器)
     remoteVideoSeen = true;
     hideVideoHint();
     pipUserId = userId;
     pipStreamType = streamType;
-    trtc.startRemoteVideo({ userId, streamType, view: 'remoteArea' }).catch(() => {});
+    trtc.startRemoteVideo({
+      userId, streamType,
+      view: swapped ? 'local-video' : 'remoteArea',
+    }).catch((e) => console.warn('startRemoteVideo fail', e));
+  });
+  trtc.on(TRTC.EVENT.REMOTE_VIDEO_UNAVAILABLE, () => {
+    // 对方关摄像头:恢复"等待对方"提示并清理状态
+    $('noRemote').style.display = 'flex';
+    hideVideoHint();
+    pipUserId = null;
+    pipStreamType = null;
   });
   trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
   // 连接状态变化:断线只提示重连,绝不自动挂断
@@ -1434,6 +1446,8 @@ function bindTrtcEvents() {
     $('remoteName').textContent = t('peerLeft');
     $('noRemote').style.display = 'flex';
     hideVideoHint();
+    pipUserId = null;
+    pipStreamType = null;
   });
 }
 
