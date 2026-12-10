@@ -602,7 +602,7 @@
     <button class="ctl" id="micBtn"><span class="circle"><i class="mi" id="micIcon">mic</i></span><span id="micLabel">麦克风</span></button>
     <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span id="camLabel">摄像头</span></button>
     <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span id="flipLabel">翻转</span></button>
-    <button class="ctl" id="qBtn"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">超清</span></button>
+    <button class="ctl" id="qBtn" style="display:none"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">高清</span></button>
     <button class="ctl" id="spkBtn" title="切换输出设备(蓝牙耳机)"><span class="circle"><i class="mi">speaker</i></span><span id="spkLabel">扬声器</span></button>
     <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span id="leaveLabel">挂断</span></button>
   </div>
@@ -838,6 +838,8 @@ $('unlockBtn').addEventListener('click', async () => {
       const j = await r.json();
       if (j.ok) {
         hostMode = j.mode || 'video';
+        hostQualityAuth = j.qualityAuth === true;
+        $('qBtn').style.display = hostQualityAuth ? '' : 'none';
         inviteToken = token;
         joinAllowed = true;
         enterInviteMode('');
@@ -961,6 +963,7 @@ function startCallTimer() {
 }
 let callMode = 'video';
 let hostMode = null; // 邀请令牌携带的房主模式;null=无限制
+let hostQualityAuth = false; // 房主账号是否被授权调节画质(未授权隐藏按钮)
 let inviteToken = null; // 本次会话的邀请令牌(进房必须)
 let joinAllowed = false; // 令牌校验通过(检查/消费成功)
 function setMode(m) {
@@ -1524,8 +1527,8 @@ async function autoRejoin(roomStr) {
     if (callMode === 'video') {
       $('camBtn').style.display = '';
       $('flipBtn').style.display = '';
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: '720p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: '720p', small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1631,8 +1634,8 @@ $('joinBtn').addEventListener('click', async () => {
       return;
     }
     if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: '720p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: '720p', small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1715,6 +1718,7 @@ $('flipBtn').addEventListener('click', async () => {
 });
 // 清晰度切换:调节「自己看到的对方画面」——流畅(小流)/ 高清(主路)
 $('qBtn').addEventListener('click', async () => {
+  if (!hostQualityAuth) return;
   qIdx = qIdx === 0 ? 1 : 0;
   $('qLabel').textContent = t('ql')[qIdx];
   try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
