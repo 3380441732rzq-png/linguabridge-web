@@ -1385,6 +1385,7 @@ function resetPip() {
 let currentRoom = '';
 let lastConnState = '';
 let autoRejoining = false;
+let lastDisconnectAt = 0; // 断线时刻;持续 4 秒以上才允许自动重连
 let lastRejoinAt = 0;
 let remoteVideoSeen = false;
 let videoWaitTimer = null;
@@ -1447,9 +1448,18 @@ function bindTrtcEvents() {
   trtc.on(TRTC.EVENT.CONNECTION_STATE_CHANGED, (ev) => {
     lastConnState = ev.state || '';
     if (ev.state === 'DISCONNECTED' && inCall) {
+      lastDisconnectAt = Date.now();
       showReconnectOverlay();
+      // 断线持续 5 秒仍未恢复且页面在前台:自动重进房恢复通话
+      setTimeout(() => {
+        if (inCall && lastConnState === 'DISCONNECTED' &&
+            document.visibilityState === 'visible' && currentRoom) {
+          autoRejoin(currentRoom);
+        }
+      }, 5000);
     }
     if (ev.state === 'CONNECTED' && inCall) {
+      lastDisconnectAt = 0;
       hideReconnectOverlay();
     }
   });
@@ -1785,8 +1795,9 @@ async function requestWakeLock() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && inCall) {
     requestWakeLock();
-    // 后台期间连接断掉:自动重新进房恢复通话
-    if (trtc && lastConnState === 'DISCONNECTED' && currentRoom) {
+    // 后台期间连接断掉:断线持续 4 秒以上才自动重连(避免瞬时波动误触发)
+    if (trtc && lastConnState === 'DISCONNECTED' && currentRoom &&
+        lastDisconnectAt > 0 && Date.now() - lastDisconnectAt > 4000) {
       autoRejoin(currentRoom);
     }
   }
