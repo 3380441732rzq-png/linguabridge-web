@@ -1,0 +1,1855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>语桥网页版 · LinguaBridge Web</title>
+<link rel="icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- 腾讯云 TRTC Web SDK v5 官方 CDN -->
+<script src="https://web.sdk.qcloud.com/trtc/webrtc/v5/dist/trtc.js"></script>
+<!-- Material 图标(与 App 端一致的图标) -->
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .mi {
+    font-family: 'Material Icons'; font-weight: normal; font-style: normal;
+    font-size: 26px; line-height: 1; display: inline-block;
+    letter-spacing: normal; text-transform: none;
+    white-space: nowrap; word-wrap: normal;
+    direction: ltr; -webkit-font-smoothing: antialiased;
+  }
+  html, body { height: 100%; }
+  body {
+    font: 14px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #1c1f26; color: #e8eaed;
+  }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  /* ---- 密码页 + 加入页 ---- */
+  #lockScreen, #joinScreen { padding: 16px; max-width: 560px; margin: 0 auto; }
+  #lockScreen h1, #joinScreen h1 { font-size: 20px; margin: 24px 0 4px; }
+  .sub { color: #9aa0a6; font-size: 12px; margin-bottom: 24px; }
+  label { display: block; color: #9aa0a6; font-size: 12px; margin: 12px 0 4px; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #3c4043;
+    background: #262b33; color: #e8eaed; font-size: 15px;
+  }
+  .btn {
+    display: block; width: 100%; margin-top: 20px; padding: 13px; border: 0;
+    border-radius: 10px; background: #00897b; color: #fff; font-size: 16px;
+    font-weight: 600; cursor: pointer; text-align: center;
+  }
+  .btn:disabled { opacity: .5; }
+  .err { color: #ff8a80; font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .tip { margin-top: 26px; color: #6b7075; font-size: 12px; }
+  .langbar { display: flex; justify-content: flex-end; margin-bottom: -14px; }
+  .langbar button {
+    background: #262b33; color: #9aa0a6; border: 1px solid #3c4043;
+    border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer;
+  }
+
+  /* ---- 密码页(高级质感,仅此页) ---- */
+  #lockScreen {
+    min-height: 100vh; min-height: 100dvh;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 70px 20px 44px; margin: 0; max-width: none;
+    background:
+      radial-gradient(1000px 700px at 78% -8%, rgba(0,150,170,.16), transparent 55%),
+      radial-gradient(900px 620px at 8% 106%, rgba(60,90,170,.13), transparent 55%),
+      linear-gradient(165deg, #05070c 0%, #0a1322 48%, #04060b 100%);
+  }
+  #lockScreen.active { display: flex; }
+  #lockScreen .card {
+    position: relative;
+    width: 100%; max-width: 410px;
+    padding: 38px 32px 32px;
+    border-radius: 30px;
+    background: rgba(20,27,42,.72);
+    border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 34px 90px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.07);
+    backdrop-filter: blur(30px) saturate(150%);
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+  }
+  #lockScreen .langbar {
+    position: absolute; top: 14px; right: 16px; z-index: 2;
+    display: flex; justify-content: flex-end; margin: 0;
+  }
+  #lockScreen .langbar button {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.06); color: #b8c6d2;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 980px; padding: 5px 14px; font-size: 12px; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .2s, color .2s;
+  }
+  #lockScreen .langbar button:hover {
+    background: rgba(34,211,238,.16); color: #fff;
+  }
+  #lockScreen .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-bottom: 20px; padding: 5px 14px;
+    font-size: 11.5px; color: #9fd8e8; letter-spacing: .5px;
+    border: 1px solid rgba(34,211,238,.22);
+    background: rgba(34,211,238,.07);
+    border-radius: 980px;
+  }
+  #lockScreen .badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #34e3a4;
+    box-shadow: 0 0 10px rgba(52,227,164,.9);
+    animation: lockDotPulse 2.2s ease-in-out infinite;
+  }
+  @keyframes lockDotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .45; transform: scale(.75); }
+  }
+  #lockScreen .logo {
+    width: 78px; height: 78px; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 24px; font-size: 34px; font-weight: 600; color: #fff;
+    background:
+      radial-gradient(120% 120% at 30% 18%, rgba(34,211,238,.32), transparent 60%),
+      linear-gradient(145deg, #1b2c44 0%, #0e1626 100%);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 16px 42px rgba(0,0,0,.55), 0 0 54px rgba(34,211,238,.12);
+  }
+  #lockScreen h1 {
+    font-size: 30px; font-weight: 700; letter-spacing: -.3px;
+    margin: 0 0 8px; text-align: center; color: #f5f5f7;
+  }
+  #lockScreen .sub {
+    text-align: center; color: #8b98a8; font-size: 13px; line-height: 1.6;
+    margin-bottom: 22px;
+  }
+  #lockScreen .pwWrap { position: relative; }
+  #lockScreen .pwWrap .pwIcon {
+    position: absolute; left: 15px; top: 50%; transform: translateY(-50%);
+    color: #5f7a8c; font-size: 15px; pointer-events: none;
+  }
+  #lockScreen input {
+    padding: 14px 44px 14px 42px; border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(0,0,0,.4); color: #f5f5f7; font-size: 16px;
+    outline: none; transition: border-color .25s, box-shadow .25s;
+  }
+  #lockScreen input:focus {
+    border-color: rgba(34,211,238,.75);
+    box-shadow: 0 0 0 4px rgba(34,211,238,.13), 0 0 30px rgba(34,211,238,.08);
+  }
+  #lockScreen .eyeBtn {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 34px; height: 34px; border: 0; border-radius: 10px; cursor: pointer;
+    background: transparent; color: #7d93a6; font-size: 15px;
+  }
+  #lockScreen .eyeBtn:hover { background: rgba(255,255,255,.07); color: #cfe4ee; }
+  #lockScreen .btn {
+    position: relative; overflow: hidden;
+    display: block; width: 100%; margin-top: 24px; padding: 15px; border: 0;
+    border-radius: 980px; color: #fff; font-size: 16px; font-weight: 700;
+    letter-spacing: 1.2px; cursor: pointer; text-align: center;
+    background: linear-gradient(120deg, #0891b2 0%, #0d9488 100%);
+    box-shadow: 0 12px 32px rgba(8,145,178,.4), inset 0 1px 0 rgba(255,255,255,.22);
+    transition: transform .18s cubic-bezier(.2,.8,.3,1), box-shadow .2s;
+  }
+  #lockScreen .btn::after {
+    content: ''; position: absolute; top: 0; left: -70%; width: 45%; height: 100%;
+    background: linear-gradient(105deg, transparent, rgba(255,255,255,.26), transparent);
+    transform: skewX(-20deg);
+    animation: lockShine 3.6s ease-in-out infinite;
+  }
+  @keyframes lockShine { 0% { left: -70%; } 55% { left: 130%; } 100% { left: 130%; } }
+  #lockScreen .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  #lockScreen .err {
+    color: #ff7a72; font-size: 13px; margin-top: 12px; min-height: 18px; text-align: center;
+  }
+  #lockScreen .tip {
+    margin-top: 26px; color: #5d6b7c; font-size: 11.5px; line-height: 1.65; text-align: center;
+  }
+
+  /* ---- 加入页(照搬 App 视频通话页) ---- */
+  #joinScreen {
+    min-height: 100vh; min-height: 100dvh;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 60px 20px 40px; margin: 0; max-width: none;
+    background:
+      radial-gradient(1000px 700px at 80% -8%, rgba(0,150,170,.16), transparent 55%),
+      radial-gradient(900px 620px at 6% 108%, rgba(60,90,170,.13), transparent 55%),
+      linear-gradient(165deg, #05070c 0%, #0a1322 48%, #04060b 100%);
+  }
+  #joinScreen.active { display: flex; }
+  #joinScreen .card {
+    width: 100%; max-width: 430px;
+    padding: 32px 28px 28px;
+    border-radius: 30px;
+    background: rgba(20,27,42,.72);
+    border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 34px 90px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.07);
+    backdrop-filter: blur(30px) saturate(150%);
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+  }
+  #joinScreen .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-bottom: 18px; padding: 5px 14px;
+    font-size: 11.5px; color: #9fd8e8; letter-spacing: .5px;
+    border: 1px solid rgba(34,211,238,.22);
+    background: rgba(34,211,238,.07);
+    border-radius: 980px;
+  }
+  #joinScreen .badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #34e3a4;
+    box-shadow: 0 0 10px rgba(52,227,164,.9);
+    animation: joinDotPulse 2.2s ease-in-out infinite;
+  }
+  @keyframes joinDotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .45; transform: scale(.75); }
+  }
+  #joinScreen .logo {
+    width: 78px; height: 78px; margin: 0 auto 18px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 24px; font-size: 34px; font-weight: 600; color: #fff;
+    background:
+      radial-gradient(120% 120% at 30% 18%, rgba(34,211,238,.32), transparent 60%),
+      linear-gradient(145deg, #1b2c44 0%, #0e1626 100%);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 16px 42px rgba(0,0,0,.55), 0 0 54px rgba(34,211,238,.12);
+  }
+  #joinScreen h1 {
+    font-size: 28px; font-weight: 700; letter-spacing: -.3px;
+    margin: 0 0 8px; text-align: center; color: #f5f5f7;
+  }
+  #joinScreen .sub {
+    text-align: center; color: #8b98a8; font-size: 12.5px; line-height: 1.6;
+    margin-bottom: 14px;
+  }
+  #joinScreen .chips {
+    display: flex; justify-content: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  #joinScreen .chips span {
+    font-size: 11px; color: #9fd8e8;
+    border: 1px solid rgba(34,211,238,.22);
+    background: rgba(34,211,238,.07);
+    padding: 4px 11px; border-radius: 980px;
+  }
+  #joinScreen label {
+    display: block; color: #7d8b9c; font-size: 11.5px; letter-spacing: .8px;
+    margin: 14px 0 7px; text-transform: uppercase;
+  }
+  #joinScreen input, #joinScreen select {
+    width: 100%; padding: 13px 15px; border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(0,0,0,.38); color: #f5f5f7; font-size: 15.5px;
+    outline: none; transition: border-color .25s, box-shadow .25s;
+  }
+  #joinScreen input:focus, #joinScreen select:focus {
+    border-color: rgba(34,211,238,.75);
+    box-shadow: 0 0 0 4px rgba(34,211,238,.13);
+  }
+  #joinScreen select option { background: #141c2c; color: #f5f5f7; }
+  /* 语言对横排(与 App 一致) */
+  #joinScreen .langPair {
+    display: flex; align-items: flex-end; gap: 10px; margin-top: 16px;
+  }
+  #joinScreen .langPair > div { flex: 1; min-width: 0; }
+  #joinScreen .langPair label { margin-top: 0; }
+  #joinScreen .langPair .arrow {
+    flex: 0 0 auto; padding-bottom: 13px; color: #5b7184; font-size: 19px;
+  }
+  /* 模式分段(与 App SegmentedButton 一致) */
+  #joinScreen .modeSeg {
+    display: flex; gap: 6px; padding: 4px; margin-top: 18px;
+    background: rgba(0,0,0,.38);
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 18px;
+  }
+  #joinScreen .modeSeg button {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 6px; border: 0; border-radius: 14px; cursor: pointer;
+    background: transparent; color: rgba(255,255,255,.5); font-size: 14px;
+    transition: background .22s, color .22s, box-shadow .22s;
+  }
+  #joinScreen .modeSeg button.on {
+    background: linear-gradient(120deg, #0891b2, #0d9488);
+    color: #fff; font-weight: 600;
+    box-shadow: 0 8px 22px rgba(8,145,178,.4), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  #joinScreen .btn {
+    position: relative; overflow: hidden;
+    display: block; width: 100%; margin-top: 24px; padding: 15px; border: 0;
+    border-radius: 980px; color: #fff; font-size: 16px; font-weight: 700;
+    letter-spacing: 1.2px; cursor: pointer; text-align: center;
+    background: linear-gradient(120deg, #0891b2 0%, #0d9488 100%);
+    box-shadow: 0 12px 32px rgba(8,145,178,.4), inset 0 1px 0 rgba(255,255,255,.22);
+    transition: transform .18s cubic-bezier(.2,.8,.3,1), box-shadow .2s;
+  }
+  #joinScreen .btn::after {
+    content: ''; position: absolute; top: 0; left: -70%; width: 45%; height: 100%;
+    background: linear-gradient(105deg, transparent, rgba(255,255,255,.26), transparent);
+    transform: skewX(-20deg);
+    animation: joinShine 3.6s ease-in-out infinite;
+  }
+  @keyframes joinShine { 0% { left: -70%; } 55% { left: 130%; } 100% { left: 130%; } }
+  #joinScreen .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  #joinScreen .err {
+    color: #ff7a72; font-size: 13px; margin-top: 12px; min-height: 18px; text-align: center;
+  }
+  #joinScreen .tip {
+    margin-top: 24px; color: #5d6b7c; font-size: 11.5px; line-height: 1.6; text-align: center;
+  }
+  #joinScreen .langbar {
+    position: fixed; top: 18px; right: 20px; z-index: 3;
+    display: flex; justify-content: flex-end; margin: 0;
+  }
+  #joinScreen .langbar button {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.06); color: #b8c6d2;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 980px; padding: 5px 14px; font-size: 12px; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .2s;
+  }
+  #joinScreen .langbar button:hover { background: rgba(34,211,238,.16); color: #fff; }
+  /* ---- 通话页(与 App 端一致:远端全屏、本地小窗、底部字幕+控制条) ---- */
+  #callScreen {
+    height: 100vh; height: 100dvh;
+    display: none; flex-direction: column; background: #1c1f26;
+  }
+  #callScreen.active { display: flex; }
+  #stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
+  /* SDK 渲染容器:铺满整个 stage */
+  #remoteArea {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
+  }
+  #remoteArea video, #remoteArea canvas, #remoteArea .trtc-player {
+    width: 100% !important; height: 100% !important; object-fit: cover !important;
+  }
+  #remoteName {
+    position: absolute; left: 12px; top: 12px; z-index: 5; font-size: 13px;
+    background: rgba(0,0,0,.45); color: #fff; padding: 3px 10px; border-radius: 12px;
+  }
+  #roomBadge {
+    position: absolute; left: 12px; top: 42px; z-index: 5; font-size: 12px;
+    background: rgba(0,0,0,.45); color: #9fd8d2; padding: 3px 10px; border-radius: 12px;
+  }
+  #callTimer {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    z-index: 5; font-size: 13px; color: #fff;
+    background: rgba(0,0,0,.45); padding: 4px 13px; border-radius: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  #noRemote {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
+    z-index: 2; display: flex; align-items: center;
+    justify-content: center; color: #6b7075; font-size: 14px; flex-direction: column;
+    gap: 10px;
+  }
+  #noRemote .mi { font-size: 88px; color: rgba(255,255,255,.15); }
+  /* 本地小窗:悬浮可拖动(位置由 JS 设置),默认右下角 */
+  #local-video {
+    position: absolute; z-index: 4;
+    width: 26%; aspect-ratio: 3 / 4; max-width: 180px;
+    border-radius: 12px; overflow: hidden; background: #23272e;
+    box-shadow: 0 2px 12px rgba(0,0,0,.55);
+    cursor: grab;
+    touch-action: none; /* 可拖动 + 点击切换 */
+    min-height: 120px; /* 老浏览器 aspect-ratio 回退 */
+  }
+  #local-video video, #local-video canvas, #local-video .trtc-player {
+    width: 100% !important; height: 100% !important; object-fit: cover !important;
+  }
+  #pipClose {
+    position: absolute; top: 5px; right: 5px; z-index: 5;
+    width: 24px; height: 24px; border-radius: 50%; border: 0;
+    background: rgba(0,0,0,.55); color: #fff; font-size: 14px;
+    line-height: 1; cursor: pointer;
+  }
+  #showSelf {
+    position: absolute; top: 12px; left: 12px; z-index: 5;
+    padding: 7px 12px; border: 0; border-radius: 16px;
+    background: rgba(0,0,0,.55); color: #fff; font-size: 12px; cursor: pointer;
+  }
+  /* 字幕区:与视频上下分开,视频在上占最大,字幕在下可滚动;高度可调 */
+  #capDrag {
+    flex-shrink: 0; height: 8px; background: #101317; cursor: ns-resize;
+    touch-action: none;
+  }
+  #captionPanel {
+    flex-shrink: 0; height: 32%; min-height: 140px;
+    display: flex; flex-direction: column;
+    background: #15181d; border-top: 1px solid #2b3037;
+  }
+  #captionTop {
+    display: flex; align-items: center; padding: 5px 10px 2px; flex-shrink: 0;
+  }
+  #captionTitle { font-size: 11px; color: #7a8088; flex: 1; }
+  #capSetBtn {
+    background: none; border: 0; color: #9aa0a6; font-size: 14px; cursor: pointer;
+  }
+  /* 字幕设置弹层(App 同款底部弹层) */
+  #capSheet {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 60;
+    background: rgba(2,4,9,.6);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  #capSheet[hidden] { display: none; }
+  .capSheetBox {
+    width: 100%; max-width: 480px;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    padding: 20px 22px 30px;
+    border-radius: 26px 26px 0 0;
+    background: linear-gradient(165deg, #141c2c, #0b111d);
+    border: 1px solid rgba(255,255,255,.1); border-bottom: 0;
+    box-shadow: 0 -20px 60px rgba(0,0,0,.6);
+  }
+  .csHead {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .csHead span { font-size: 16.5px; font-weight: 650; color: #f5f5f7; }
+  .csHead button {
+    width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(255,255,255,.08); color: #b8c6d2; font-size: 15px;
+  }
+  .csRow {
+    display: flex; align-items: center; gap: 12px; padding: 10px 0 4px;
+  }
+  .csRow span:first-child {
+    font-size: 13.5px; color: #cdd8e2; min-width: 76px;
+  }
+  .csRow span:last-child {
+    font-size: 13px; color: #8b98a8; min-width: 36px; text-align: right;
+  }
+  .csRow input[type=range] {
+    flex: 1; accent-color: #22d3ee; height: 22px;
+  }
+  .csLabel { font-size: 13.5px; color: #cdd8e2; padding: 12px 0 8px; }
+  .csSwatches { display: flex; gap: 10px; flex-wrap: wrap; }
+  .csSwatch {
+    width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+    border: 2px solid rgba(255,255,255,.25); padding: 0;
+  }
+  .csSwatch.on { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,.35); }
+  #captions {
+    flex: 1; overflow-y: auto; padding: 2px 12px 10px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  /* 字幕栏收起 → 视频全屏(点标题栏切换) */
+  #captionPanel.collapsed { height: 30px !important; }
+  #captionPanel.collapsed #captions { display: none; }
+  /* 气泡:我=右,对方=左;颜色可调(CSS 变量) */
+  :root {
+    --cap-t: 16px;      /* 译文字号 */
+    --me-bg: #00897b;   /* 我的气泡背景 */
+    --peer-bg: #455a64; /* 对方气泡背景 */
+  }
+  .bub {
+    max-width: 85%; padding: 7px 12px; border-radius: 12px;
+    align-self: flex-start; background: var(--peer-bg);
+  }
+  .bub.me { align-self: flex-end; background: var(--me-bg); }
+  .bub .who { font-size: 11px; opacity: .78; }
+  .bub .t { color: #fff; font-size: var(--cap-t); font-weight: 600; line-height: 1.35; }
+  .bub .s { color: rgba(255,255,255,.66); font-size: calc(var(--cap-t) * 0.78); line-height: 1.3; margin-top: 2px; }
+  /* 控制条(与 App 一致:圆钮+图标+文字标签) */
+  #controls {
+    display: flex; justify-content: space-evenly; align-items: flex-start;
+    padding: 10px 6px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: #1c1f26; flex-shrink: 0;
+  }
+  .ctl {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    background: none; border: 0; cursor: pointer; padding: 0;
+  }
+  .ctl .circle {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: rgba(255,255,255,.16);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ctl .circle .mi { color: #fff; font-size: 21px; }
+  .ctl span { font-size: 10.5px; color: rgba(255,255,255,.72); }
+  .ctl.off .circle { background: rgba(0,0,0,.55); }
+  .ctl.danger .circle { background: #e53935; }
+  .ctl.danger .circle .mi { font-size: 23px; }
+  .ctl.danger span { color: #ffcdd2; }
+  #asrHint {
+    position: absolute; left: 0; right: 0; top: 44px; z-index: 6;
+    text-align: center; font-size: 12px; color: #ffd54f; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- 访问密码页 -->
+<div class="screen" id="lockScreen">
+  <div class="card">
+    <div class="langbar"><button id="langToggle1">🌐 EN</button></div>
+    <div class="badge"><span class="dot"></span><span id="lockBadge">安全加密通道</span></div>
+    <div class="logo">译</div>
+    <h1 id="lockTitle">语桥 LinguaBridge</h1>
+    <div class="sub" id="lockSub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
+    <label for="pw" id="pwLabel">访问密码</label>
+    <div class="pwWrap">
+      <span class="pwIcon">🔒</span>
+      <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
+      <button type="button" class="eyeBtn" id="pwEye" title="显示/隐藏">👁</button>
+    </div>
+    <div class="err" id="lockErr"></div>
+    <button class="btn" id="unlockBtn">解锁进入</button>
+    <div class="tip" id="lockTip">
+      密码错误将无法使用此页面。<br>
+      解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。
+    </div>
+  </div>
+</div>
+
+<!-- 加入页 -->
+<div class="screen active" id="joinScreen">
+  <div class="langbar"><button id="langToggle2">🌐 EN</button></div>
+  <div class="card">
+    <div class="badge"><span class="dot"></span>LinguaBridge · <span id="joinBadge">AI 同传</span></div>
+    <div class="logo">译</div>
+    <h1 id="joinTitle">实时翻译视频通话</h1>
+    <div class="sub" id="joinSub">与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。</div>
+    <div class="chips"><span id="chipSecure">🔒 密钥加密</span><span id="chipLatency">⚡ 全球低延迟</span><span id="chipHd">🎥 高清通话</span></div>
+
+    <label for="room" id="roomLabel">房间号</label>
+    <div id="roomBadge" hidden style="padding:13px 15px;border-radius:16px;border:1px solid rgba(34,211,238,.4);background:rgba(34,211,238,.08);color:#7EE3F2;font-size:16px;font-weight:600;">房间 <span id="roomBadgeVal"></span></div>
+    <input id="room" type="text" placeholder="双方填同一个,如 9527 或 abc123" value="8888">
+
+    <label for="name" id="nameLabel">昵称</label>
+    <input id="name" type="text" placeholder="例如 bob" maxlength="20" value="bob">
+
+    <div class="modeSeg">
+      <button type="button" id="modeVideo" class="on" onclick="setMode('video')">📹 <span id="modeVideoLabel">视频通话</span></button>
+      <button type="button" id="modeVoice" onclick="setMode('voice')">📞 <span id="modeVoiceLabel">语音通话</span></button>
+    </div>
+
+
+    <div class="langPair">
+      <div>
+        <label for="lang" id="langLabel">我会说</label>
+        <select id="lang" onchange="const t=document.getElementById('targetLang'); if(t.value===this.value){t.value=(this.value==='zh'?'en':'zh');}">
+          <option value="zh">中文</option><option value="yue">粤语</option>
+        <option value="en">English</option><option value="ja">日本語</option>
+        <option value="ko">한국어</option><option value="ar">العربية</option>
+        <option value="de">Deutsch</option><option value="fr">Français</option>
+        <option value="es">Español</option><option value="pt">Português</option>
+        <option value="id">Bahasa Indonesia</option><option value="it">Italiano</option>
+        <option value="ru">Русский</option><option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option><option value="tr">Türkçe</option>
+        <option value="hi">हिन्दी</option><option value="ms">Bahasa Melayu</option>
+        <option value="nl">Nederlands</option><option value="sv">Svenska</option>
+        <option value="da">Dansk</option><option value="fi">Suomi</option>
+        <option value="pl">Polski</option><option value="cs">Čeština</option>
+        <option value="fil">Filipino</option><option value="fa">فارسی</option>
+        <option value="el">Ελληνικά</option><option value="ro">Română</option>
+        <option value="hu">Magyar</option><option value="mk">Македонски</option>
+        </select>
+      </div>
+      <div class="arrow">→</div>
+      <div>
+        <label for="targetLang" id="targetLabel">翻译成</label>
+        <select id="targetLang">
+          <option value="zh">中文</option><option value="yue">粤语</option>
+        <option value="en">English</option><option value="ja">日本語</option>
+        <option value="ko">한국어</option><option value="ar">العربية</option>
+        <option value="de">Deutsch</option><option value="fr">Français</option>
+        <option value="es">Español</option><option value="pt">Português</option>
+        <option value="id">Bahasa Indonesia</option><option value="it">Italiano</option>
+        <option value="ru">Русский</option><option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option><option value="tr">Türkçe</option>
+        <option value="hi">हिन्दी</option><option value="ms">Bahasa Melayu</option>
+        <option value="nl">Nederlands</option><option value="sv">Svenska</option>
+        <option value="da">Dansk</option><option value="fi">Suomi</option>
+        <option value="pl">Polski</option><option value="cs">Čeština</option>
+        <option value="fil">Filipino</option><option value="fa">فارسی</option>
+        <option value="el">Ελληνικά</option><option value="ro">Română</option>
+        <option value="hu">Magyar</option><option value="mk">Македонски</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="err" id="joinErr"></div>
+    <button class="btn" id="joinBtn">进入通话</button>
+    <div class="tip" id="joinTip">进入后需允许浏览器使用摄像头/麦克风。语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持。</div>
+  </div>
+</div>
+
+<!-- 通话页 -->
+<div class="screen" id="callScreen">
+  <div id="stage">
+    <div id="remoteArea"></div>
+    <div id="noRemote"><i class="mi">person_outline</i><div id="noRemoteText">等待对方加入…</div></div>
+    <div id="remoteName">对方</div>
+    <div id="roomBadge" hidden></div>
+    <div id="callTimer" hidden>00:00:00</div>
+    <div id="asrHint" hidden></div>
+    <div id="local-video"></div>
+  </div>
+  <div id="capDrag"></div>
+  <div id="captionPanel">
+    <div id="captionTop">
+      <span id="captionTitle">翻译字幕 · 可滑动看记录</span>
+      <button id="capSetBtn" title="字幕设置"><i class="mi" style="font-size:17px;color:#9aa0a6">settings</i></button>
+    </div>
+    <div id="captions"></div>
+  </div>
+  <div id="controls">
+    <button class="ctl" id="micBtn"><span class="circle"><i class="mi" id="micIcon">mic</i></span><span id="micLabel">麦克风</span></button>
+    <button class="ctl" id="camBtn"><span class="circle"><i class="mi" id="camIcon">videocam</i></span><span id="camLabel">摄像头</span></button>
+    <button class="ctl" id="flipBtn"><span class="circle"><i class="mi">cameraswitch</i></span><span id="flipLabel">翻转</span></button>
+    <button class="ctl" id="qBtn" style="display:none"><span class="circle"><i class="mi">high_quality</i></span><span id="qLabel">超清</span></button>
+    <button class="ctl" id="spkBtn" title="切换输出设备(蓝牙耳机)"><span class="circle"><i class="mi">speaker</i></span><span id="spkLabel">扬声器</span></button>
+    <button class="ctl danger" id="leaveBtn"><span class="circle"><i class="mi">call_end</i></span><span id="leaveLabel">挂断</span></button>
+  </div>
+</div>
+
+<!-- 字幕设置弹层(App 同款底部弹层) -->
+<div id="capSheet" hidden>
+  <div class="capSheetBox">
+    <div class="csHead">
+      <span id="csTitle">字幕设置</span>
+      <button id="csClose" onclick="closeCapSheet()">✕</button>
+    </div>
+    <div class="csRow">
+      <span id="csFontLabel">字号</span>
+      <input type="range" id="csFont" min="12" max="26" step="2">
+      <span id="csFontVal">16</span>
+    </div>
+    <div class="csLabel" id="csMyLabel">我的气泡颜色</div>
+    <div class="csSwatches" id="csMy"></div>
+    <div class="csLabel" id="csPeerLabel">对方气泡颜色</div>
+    <div class="csSwatches" id="csPeer"></div>
+    <div class="csRow">
+      <span id="csHLabel">字幕区高度</span>
+      <input type="range" id="csH" min="20" max="60" step="4">
+      <span id="csHVal">32%</span>
+    </div>
+  </div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+// 安全设计(2026-12-07 起):页面零密钥。UserSig 由云函数签发、
+// 翻译经云函数代理。访问密码仅做哈希比对(页面不含任何敏感数据)。
+const SERVER_URL = 'https://1527716953-5azliv8hx1.ap-guangzhou.tencentscf.com';
+const PW_HASH = '5e90d2eaf9a4e901cf824d1e30a271112e1e3800c76a908bc7085afaa5ecef0e';
+const CMD_CAPTION = 1;
+
+let SDK_APP_ID = 0;
+
+
+/* ---------- 界面语言(中文/English 可切换) ---------- */
+const UI = {
+  zh: {
+    lockTitle: '语桥 LinguaBridge',
+    lockBadge: '安全加密通道', unlock: '解锁进入',
+    inviteBad: '邀请链接无效或已过期', inviteOk: '邀请模式 · 房间已自动填入',
+    needInvite: '请通过房主发送的邀请链接进入(网页端只能受邀加入)',
+    inviteUsed: '该链接已被使用,请联系房主重新生成',
+    errNet: '网络异常,请稍后重试',
+    roomWrong: '房间号错误,请核对房主发给你的房间号',
+    lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
+    pwLabel: '访问密码', pwPh: '请输入访问密码', unlock: '解锁',
+    errEmpty: '请输入密码', errBad: '密码错误,无法解锁',
+    lockTip: '密码错误将无法使用此页面。解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。',
+    joinTitle: '实时翻译视频通话',
+    videoCall: '视频通话', voiceCall: '语音通话',
+    modeMismatch: '模式与房主不一致,无法加入(请选择 {m})',
+    mySpeak: '我会说', targetLabel: '翻译成',
+    chipSecure: '🔒 密钥加密', chipLatency: '⚡ 全球低延迟', chipHd: '🎥 高清通话',
+    joinBadge: 'AI 同传',
+    joinSub: '与安卓 App 同房间互通,实时翻译字幕(译文+原文)。打开浏览器即可用,无需安装。',
+    roomLabel: '房间号(数字,与对方一致)', nameLabel: '昵称', langLabel: '我的语言',
+    join: '进入房间', joining: '进入中…',
+    errRoom: '房间号至少 5 位,可用数字、字母、- 和 _', errName: '请填写昵称',
+    errJoin: '进房失败: ', errJoinHint: '(检查网络/房间号,若对方是 App 请确认其已进同一房间)',
+    joinTip: '进入后需允许浏览器使用摄像头/麦克风。语音识别:桌面 Chrome/Edge 与安卓 Chrome 全支持;iPhone Safari 部分支持(识别不了时不影响看对方字幕)。',
+    waiting: '等待对方加入…', peer: '对方', peerLeft: '对方已离开',
+    me: '我', live: '我 · 实时翻译',
+    capTitle: '翻译字幕 · 可滑动看记录', capSet: '字幕设置',
+    mic: '麦克风', cam: '摄像头', flip: '翻转', hangup: '挂断', showSelf: '显示自己',
+    capSettings: '字幕设置', fontSize: '字号', myBubble: '我的气泡颜色',
+    peerBubble: '对方气泡颜色', capHeight: '字幕区高度', failedSuffix: '(原文 · 翻译失败)',
+    ql: ['流畅', '高清', '超清'],
+    roomTag: '房间', remoteVideoMissing: '对方画面未到达:对方摄像头可能没开或网络受限',
+    asrUnsupported: '此浏览器不支持语音识别(不影响通话与看对方字幕)',
+    asrDenied: '语音识别被拒绝(可能需重新授权麦克风)',
+    recognizing: '识别中: ', translating: '翻译中', failedSuffix: '(原文 · 翻译失败)',
+    toggleLabel: 'EN',
+  },
+  en: {
+    lockTitle: 'LinguaBridge',
+    lockBadge: 'Encrypted channel', unlock: 'Unlock',
+    inviteBad: 'Invite link invalid or expired', inviteOk: 'Invite mode · room prefilled',
+    needInvite: 'Please enter via the invite link from the host (web is invite-only)',
+    inviteUsed: 'This link has already been used. Ask the host for a new one.',
+    errNet: 'Network error, please try again later',
+    roomWrong: 'Wrong room number. Please check the number the host sent you.',
+    lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
+    pwLabel: 'Access password', pwPh: 'Enter access password', unlock: 'Unlock',
+    errEmpty: 'Please enter the password', errBad: 'Wrong password, cannot unlock',
+    lockTip: 'A wrong password makes this page unusable. Keys are decrypted only in local memory after unlock; the page itself contains no plaintext keys.',
+    joinTitle: 'Real-time translated video calls',
+    videoCall: 'Video call', voiceCall: 'Voice call',
+    modeMismatch: 'Mode does not match the host - cannot join (please select {m})',
+    mySpeak: 'I speak', targetLabel: 'Translate to',
+    chipSecure: '🔒 Encrypted keys', chipLatency: '⚡ Global low latency', chipHd: '🎥 HD calls',
+    joinBadge: 'AI Interpreter',
+    joinSub: 'Interoperates with the Android app in the same room, with real-time translated captions. No installation needed.',
+    roomLabel: 'Room number (same as the other side)', nameLabel: 'Nickname', langLabel: 'My language',
+    join: 'Join Call', joining: 'Joining…',
+    errRoom: 'Room must be at least 5 chars: letters, digits, - or _', errName: 'Please enter a nickname',
+    errJoin: 'Failed to join: ', errJoinHint: '(check network/room number; if the other side uses the app, make sure they joined the same room)',
+    roomTag: 'Room', remoteVideoMissing: 'No video from the other side: their camera may be off or network is limited',
+    joinTip: 'Allow camera/microphone after joining. Speech recognition: fully supported on desktop/Android Chrome; partial on iPhone Safari (captions from the other side still work without it).',
+    waiting: 'Waiting for the other side…', peer: 'Peer', peerLeft: 'Peer has left',
+    me: 'Me', live: 'Me · Live translate',
+    capTitle: 'Captions · scroll for history', capSet: 'Caption settings',
+    mic: 'Mic', cam: 'Camera', flip: 'Flip', hangup: 'Hang up', showSelf: 'Show me',
+    capSettings: 'Caption settings', fontSize: 'Font size', myBubble: 'My bubble color',
+    peerBubble: 'Peer bubble color', capHeight: 'Caption area height', failedSuffix: '(original · translation failed)',
+    ql: ['Smooth', 'HD', 'FHD'],
+    asrUnsupported: 'Speech recognition is not supported in this browser (calls and captions from the other side still work)',
+    asrDenied: 'Speech recognition denied (microphone permission may need re-granting)',
+    recognizing: 'Listening: ', translating: 'Translating', failedSuffix: '(original · translation failed)',
+    toggleLabel: '中文',
+  },
+};
+let uiLang = 'zh';
+function t(k) { return (UI[uiLang] && UI[uiLang][k] != null) ? UI[uiLang][k] : k; }
+function loadUiLang() {
+  try {
+    const s = localStorage.getItem('lbUiLang');
+    if (s === 'en' || s === 'zh') uiLang = s;
+  } catch (e) {}
+}
+function saveUiLang() {
+  try { localStorage.setItem('lbUiLang', uiLang); } catch (e) {}
+}
+function applyUiLang() {
+  document.title = t('joinTitle');
+  $('lockTitle').textContent = t('lockTitle');
+  $('lockBadge').textContent = t('lockBadge');
+  $('lockSub').textContent = t('lockSub');
+  $('pwLabel').textContent = t('pwLabel');
+  $('pw').placeholder = t('pwPh');
+  $('unlockBtn').textContent = t('unlock');
+  $('lockTip').textContent = t('lockTip');
+  $('joinTitle').textContent = t('joinTitle');
+  $('joinSub').textContent = t('joinSub');
+  $('roomLabel').textContent = t('roomLabel');
+  $('nameLabel').textContent = t('nameLabel');
+  $('langLabel').textContent = t('mySpeak');
+  $('targetLabel').textContent = t('targetLabel');
+  $('joinBtn').textContent = inCall ? t('joining') : t('join');
+  $('modeVideoLabel').textContent = t('videoCall');
+  $('modeVoiceLabel').textContent = t('voiceCall');
+  $('chipSecure').textContent = t('chipSecure');
+  $('chipLatency').textContent = t('chipLatency');
+  $('chipHd').textContent = t('chipHd');
+  $('joinBadge').textContent = t('joinBadge');
+  $('langToggle2').textContent = '🌐 ' + t('toggleLabel');
+  $('joinTip').textContent = t('joinTip');
+  $('noRemoteText').textContent = t('waiting');
+  if ($('remoteName').textContent === UI.zh.peer ||
+      $('remoteName').textContent === UI.en.peer) {
+    $('remoteName').textContent = t('peer');
+  }
+  if ($('remoteName').textContent === UI.zh.peerLeft ||
+      $('remoteName').textContent === UI.en.peerLeft) {
+    $('remoteName').textContent = t('peerLeft');
+  }
+  $('captionTitle').textContent = t('capTitle');
+  $('capSetBtn').title = t('capSet');
+  $('micLabel').textContent = t('mic');
+  $('camLabel').textContent = t('cam');
+  $('flipLabel').textContent = t('flip');
+  $('leaveLabel').textContent = t('hangup');
+  $('csTitle').textContent = t('capSettings');
+  $('csFontLabel').textContent = t('fontSize');
+  $('csMyLabel').textContent = t('myBubble');
+  $('csPeerLabel').textContent = t('peerBubble');
+  $('csHLabel').textContent = t('capHeight');
+  $('qLabel').textContent = t('ql')[qIdx];
+  $('langToggle1').textContent = '🌐 ' + t('toggleLabel');
+  $('langToggle2').textContent = t('toggleLabel');
+}
+$('langToggle1').addEventListener('click', () => {
+  uiLang = uiLang === 'zh' ? 'en' : 'zh';
+  saveUiLang();
+  applyUiLang();
+});
+$('langToggle2').addEventListener('click', () => {
+  uiLang = uiLang === 'zh' ? 'en' : 'zh';
+  saveUiLang();
+  applyUiLang();
+});
+
+/* ---------- 密码解锁(哈希比对,无密钥) ---------- */
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+$('unlockBtn').addEventListener('click', async () => {
+  const pw = $('pw').value.trim();
+  if (!pw) { $('lockErr').textContent = t('errEmpty'); return; }
+  try {
+    const h = await sha256Hex(pw);
+    if (h !== PW_HASH) throw new Error('bad');
+  } catch (e) {
+    $('lockErr').textContent = t('errBad');
+    return;
+  }
+  // 同一标签页会话内记住解锁(重连刷新时免输密码;关标签页即失效)
+  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+  $('lockScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+  $('pw').value = '';
+});
+// 刷新后若本会话已解锁,直接跳过密码页
+(function autoUnlock() {
+  let unlocked = false;
+  try { unlocked = sessionStorage.getItem('lbUnlocked') === '1'; } catch (e) {}
+  if (!unlocked) return;
+  $('lockScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+})();
+
+// 一次性邀请链接:?invite=TOKEN 免密码直接进加入页并预填房间号
+(async function checkInvite() {
+  const qs = new URLSearchParams(location.search);
+  const token = qs.get('invite');
+  const room = qs.get('room');
+  if (!token && !room) return;
+  if (token) {
+    try {
+      // 带上本会话 userId:同一用户刷新/重进不会被判为"已被使用"
+      let uid = '';
+      try { uid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
+      const r = await fetch(SERVER_URL + '/invite-info?token=' + encodeURIComponent(token) +
+        '&userId=' + encodeURIComponent(uid));
+      const j = await r.json();
+      if (j.ok) {
+        hostMode = j.mode || 'video';
+        hostQualityAuth = j.qualityAuth === true;
+        $('qBtn').style.display = hostQualityAuth ? '' : 'none';
+        if (!hostQualityAuth) {
+          qIdx = 1; // 未授权固定 720P
+          $('qLabel').textContent = t('ql')[qIdx];
+          try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
+        }
+        inviteToken = token;
+        joinAllowed = true;
+        enterInviteMode('');
+        // 通话中被系统杀后台/页面重载:自动恢复通话(不弹任何提示)
+        let autoFlag = '';
+        try { autoFlag = sessionStorage.getItem('lbAutoRejoin') || ''; } catch (e) {}
+        if (autoFlag === '1') {
+          const savedRoom = sessionStorage.getItem('lbRoom') || '';
+          const savedMode = sessionStorage.getItem('lbCallMode') || 'video';
+          const savedUid = sessionStorage.getItem('lbUserId') || '';
+          if (savedRoom && savedUid) {
+            myUserId = savedUid;
+            callMode = savedMode === 'voice' ? 'voice' : 'video';
+            $('room').value = savedRoom;
+            autoRejoin(savedRoom);
+            return;
+          }
+        }
+        return;
+      }
+    } catch (e) {}
+    // 令牌无效/过期:留在密码页并提示
+    $('lockErr').textContent = t('inviteBad');
+    return;
+  }
+  if (room && /^\d+$/.test(room)) {
+    enterInviteMode(room);
+  }
+})();
+
+// 邀请模式:仅免密码;房间号由访客手动输入(房主私下告知)
+function enterInviteMode(roomId) {
+  if (roomId && /^\d+$/.test(roomId)) $('room').value = roomId;
+  $('lockScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
+}
+
+let trtc = null;
+let myUserId = '';
+let myLang = 'zh';
+let myTarget = 'en';
+let callSeconds = 0;
+let callTimerInt = null;
+let callConnected = false;
+let swapped = false; // false=对方大自己小;true=自己大对方小(点小窗切换)
+let pipUserId = null; // 远端用户(小窗切换复用)
+let pipStreamType = null;
+function fmtCallTime() {
+  const h = Math.floor(callSeconds / 3600);
+  const m = Math.floor((callSeconds % 3600) / 60);
+  const sec = callSeconds % 60;
+  const two = (v) => String(v).padStart(2, '0');
+  return two(h) + ':' + two(m) + ':' + two(sec);
+}
+async function toggleSwap() {
+  swapped = !swapped;
+  if (swapped) {
+    // 自己放大:本地渲染到大容器,对方渲染进小窗
+    await trtc.startLocalVideo({ view: 'remoteArea' }).catch((e) => console.warn('swap local->big fail', e));
+    if (pipUserId) {
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType, view: 'local-video',
+        option: { small: qIdx === 0 },
+      }).catch((e) => console.warn('swap remote->pip fail', e));
+    }
+  } else {
+    // 换回:对方回大容器,自己回小窗
+    if (pipUserId) {
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType, view: 'remoteArea',
+        option: { small: qIdx === 0 },
+      }).catch((e) => console.warn('swap remote->big fail', e));
+    }
+    await trtc.startLocalVideo({ view: 'local-video' }).catch((e) => console.warn('swap local->pip fail', e));
+  }
+}
+// 自己视频窗口:随意拖动 + 点击放大/换回(微信式)
+(function initLocalDrag() {
+  const pip = $('local-video');
+  const stage = $('stage');
+  const place = () => {
+    pip.style.left = (stage.clientWidth - pip.offsetWidth - 12) + 'px';
+    pip.style.top = (stage.clientHeight - pip.offsetHeight - 12) + 'px';
+  };
+  place();
+  window.addEventListener('resize', place);
+  let drag = null;
+  let moved = false;
+  pip.addEventListener('pointerdown', (e) => {
+    drag = { sx: e.clientX, sy: e.clientY, lx: pip.offsetLeft, ly: pip.offsetTop };
+    moved = false;
+    try { pip.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  pip.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+    if (moved) {
+      const nl = Math.max(4, Math.min(stage.clientWidth - pip.offsetWidth - 4, drag.lx + dx));
+      const nt = Math.max(4, Math.min(stage.clientHeight - pip.offsetHeight - 4, drag.ly + dy));
+      pip.style.left = nl + 'px';
+      pip.style.top = nt + 'px';
+    }
+  });
+  const up = () => {
+    if (drag && !moved && trtc) toggleSwap(); // 点击=切换主画面
+    drag = null;
+  };
+  pip.addEventListener('pointerup', up);
+  pip.addEventListener('pointercancel', () => { drag = null; });
+})();
+function startCallTimer() {
+  if (callConnected) return;
+  callConnected = true;
+  $('callTimer').hidden = false;
+  callTimerInt = setInterval(() => {
+    callSeconds++;
+    $('callTimer').textContent = fmtCallTime();
+  }, 1000);
+}
+let callMode = 'video';
+let hostMode = null; // 邀请令牌携带的房主模式;null=无限制
+let hostQualityAuth = false; // 房主账号是否被授权调节画质(未授权隐藏按钮)
+let inviteToken = null; // 本次会话的邀请令牌(进房必须)
+let joinAllowed = false; // 令牌校验通过(检查/消费成功)
+function setMode(m) {
+  callMode = m;
+  $('modeVideo').classList.toggle('on', m === 'video');
+  $('modeVoice').classList.toggle('on', m === 'voice');
+}
+
+// 语言短码 → 名称(翻译提示词)/ BCP47(语音识别)
+const LANG_NAMES = {
+  zh: 'Simplified Chinese', yue: 'Cantonese', en: 'English', ja: 'Japanese',
+  ko: 'Korean', ar: 'Arabic', de: 'German', fr: 'French', es: 'Spanish',
+  pt: 'Portuguese', id: 'Indonesian', it: 'Italian', ru: 'Russian', th: 'Thai',
+  vi: 'Vietnamese', tr: 'Turkish', hi: 'Hindi', ms: 'Malay', nl: 'Dutch',
+  sv: 'Swedish', da: 'Danish', fi: 'Finnish', pl: 'Polish', cs: 'Czech',
+  fil: 'Filipino', fa: 'Persian', el: 'Greek', ro: 'Romanian', hu: 'Hungarian',
+  mk: 'Macedonian',
+};
+const LANG_BCP47 = {
+  zh: 'zh-CN', yue: 'zh-HK', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR',
+  ar: 'ar-SA', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', pt: 'pt-BR',
+  id: 'id-ID', it: 'it-IT', ru: 'ru-RU', th: 'th-TH', vi: 'vi-VN',
+  tr: 'tr-TR', hi: 'hi-IN', ms: 'ms-MY', nl: 'nl-NL', sv: 'sv-SE',
+  da: 'da-DK', fi: 'fi-FI', pl: 'pl-PL', cs: 'cs-CZ', fil: 'fil-PH',
+  fa: 'fa-IR', el: 'el-GR', ro: 'ro-RO', hu: 'hu-HU', mk: 'mk-MK',
+};
+let inCall = false;
+let micOn = true, camOn = true;
+let seq = 0;
+let recognition = null;
+let recognizing = false;
+let recSessionId = 0; // 识别会话代号:重连后旧会话自动作废,防止同一句话翻译两遍
+let qIdx = 1; // 观看清晰度:0=流畅(小流) 1=高清(720P) 2=超清(1080P)
+try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
+const captionMap = new Map();   // id -> {target, speaker}
+const MAX_CAPTIONS = 200;
+
+/* ---------- 字幕设置:字号/配色/区域大小(App 同款底部弹层,可持久化) ---------- */
+const CAP_THEMES = [
+  ['#00897b', '#455a64'],
+  ['#1e88e5', '#6d4c41'],
+  ['#8e24aa', '#546e7a'],
+  ['#e53935', '#37474f'],
+  ['#f9a825', '#283593'],
+  ['#00acc1', '#5d4037'],
+];
+let capCfg = { t: 16, me: '#00897b', peer: '#455a64', h: 32 };
+function loadCapCfg() {
+  try {
+    const st = localStorage.getItem('lbCapCfg');
+    if (st) capCfg = Object.assign(capCfg, JSON.parse(st));
+  } catch (e) {}
+}
+function saveCapCfg() {
+  try { localStorage.setItem('lbCapCfg', JSON.stringify(capCfg)); } catch (e) {}
+}
+function applyCapCfg() {
+  document.documentElement.style.setProperty('--cap-t', capCfg.t + 'px');
+  document.documentElement.style.setProperty('--me-bg', capCfg.me);
+  document.documentElement.style.setProperty('--peer-bg', capCfg.peer);
+  $('captionPanel').style.height = capCfg.h + '%';
+  $('csFont').value = capCfg.t;
+  $('csFontVal').textContent = capCfg.t;
+  $('csH').value = capCfg.h;
+  $('csHVal').textContent = capCfg.h + '%';
+  refreshSwatches();
+}
+function buildSwatchRow(boxId, colors, cur, onPick) {
+  const box = $(boxId);
+  box.innerHTML = '';
+  colors.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'csSwatch' + (c === cur ? ' on' : '');
+    b.style.background = c;
+    b.onclick = () => { onPick(c); };
+    box.appendChild(b);
+  });
+}
+function refreshSwatches() {
+  buildSwatchRow('csMy', CAP_THEMES.map((p) => p[0]), capCfg.me, (c) => {
+    capCfg.me = c;
+    capCfg.peer = CAP_THEMES.find((p) => p[0] === c)[1];
+    applyCapCfg(); saveCapCfg();
+  });
+  buildSwatchRow('csPeer', CAP_THEMES.map((p) => p[1]), capCfg.peer, (c) => {
+    capCfg.peer = c;
+    capCfg.me = CAP_THEMES.find((p) => p[1] === c)[0];
+    applyCapCfg(); saveCapCfg();
+  });
+}
+function openCapSheet() { $('capSheet').hidden = false; }
+function closeCapSheet() { $('capSheet').hidden = true; }
+$('capSetBtn').onclick = (e) => { e.stopPropagation(); openCapSheet(); };
+$('captionTop').addEventListener('click', () => {
+  $('captionPanel').classList.toggle('collapsed');
+});
+$('csFont').addEventListener('input', () => {
+  capCfg.t = parseInt($('csFont').value, 10);
+  applyCapCfg(); saveCapCfg();
+});
+$('csH').addEventListener('input', () => {
+  capCfg.h = parseInt($('csH').value, 10);
+  applyCapCfg(); saveCapCfg();
+});
+$('capSheet').addEventListener('click', (e) => {
+  if (e.target === $('capSheet')) closeCapSheet();
+});
+loadCapCfg();
+applyCapCfg();
+loadUiLang();
+applyUiLang();
+
+/* ---------- UserSig:云函数签发(页面零密钥) ---------- */
+async function genUserSig(userId) {
+  const r = await fetch(SERVER_URL + '/usersig?userId=' + encodeURIComponent(userId));
+  const j = await r.json();
+  if (!j.ok || !j.userSig) throw new Error('usersig failed');
+  return j.userSig;
+}
+
+/* ---------- 字幕协议(与 App RtcMessaging 一致) ---------- */
+function captionPayload(type, source, target) {
+  return JSON.stringify({
+    v: 1, type, id: myUserId + '_' + seq, speaker: myUserId,
+    sourceLang: myLang, targetLang: myTarget,
+    source, target, seq, ts: Date.now(),
+  });
+}
+function sendCaption(type, source, target) {
+  if (!trtc) return;
+  const json = captionPayload(type, source, target);
+  if (json.length > 950) return;
+  try {
+    trtc.sendCustomMessage({ cmdId: CMD_CAPTION, data: new TextEncoder().encode(json).buffer });
+  } catch (e) { /* 未进房时忽略 */ }
+}
+function onRemoteCaption(msg) {
+  let m;
+  try { m = JSON.parse(new TextDecoder().decode(msg.data)); } catch (e) { return; }
+  if (m.v !== 1 || !m.id || !m.speaker) return;
+  const prev = captionMap.get(m.id);
+  if (prev && prev.target === (m.target || '')) return; // 去重
+  const failed = m.type === 'final' && !(m.target || '').trim();
+  captionMap.set(m.id, { target: m.target || '', speaker: m.speaker });
+  if (!prev) addCaption(m.id, m.speaker, m.source || '', m.target || '', m.type === 'final', failed);
+  else updateCaption(m.id, m.source || '', m.target || '', m.type === 'final', failed);
+}
+function capHtml(id, source, target, failed) {
+  const speaker = id.split('_')[0];
+  const mine = speaker === myUserId;
+  const label = mine ? t('me') : t('peer');
+  let line = target || '…';
+  let showSource = !!source;
+  if (failed) {
+    line = source || '…';
+    line += ' ' + t('failedSuffix');
+    showSource = false;
+  }
+  return '<div class="who">' + label + '</div>' +
+    '<div class="t">' + escapeHtml(line) + '</div>' +
+    (showSource ? '<div class="s">' + escapeHtml(source) + '</div>' : '');
+}
+function scrollCaptionsToBottom() {
+  const list = $('captions');
+  // 用户停在底部附近才自动跟随;往上翻看历史时不打扰
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
+    list.scrollTop = list.scrollHeight;
+  }
+}
+function addCaption(id, speaker, source, target, isFinal, failed) {
+  const el = document.createElement('div');
+  el.className = 'bub' + (id.split('_')[0] === myUserId ? ' me' : '');
+  el.dataset.id = id;
+  el.innerHTML = capHtml(id, source, target, failed);
+  $('captions').appendChild(el);
+  while ($('captions').children.length > MAX_CAPTIONS) {
+    $('captions').firstChild.remove();
+  }
+  scrollCaptionsToBottom();
+}
+function updateCaption(id, source, target, isFinal, failed) {
+  let el = null;
+  for (const c of $('captions').children) {
+    if (c.dataset.id === id) { el = c; break; }
+  }
+  if (!el) {
+    const m = captionMap.get(id);
+    addCaption(id, m ? m.speaker : id, source, target, isFinal, failed);
+    return;
+  }
+  el.innerHTML = capHtml(id, source, target, failed);
+  scrollCaptionsToBottom();
+}
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------- 翻译:云函数代理(页面零密钥) ---------- */
+async function translateStream(text, onChunk, signal) {
+  const tgtName = LANG_NAMES[myTarget] || 'the other language';
+  const r = await fetch(SERVER_URL + '/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text, targetLang: tgtName }),
+    signal,
+  });
+  if (!r.ok) throw new Error('translate http ' + r.status);
+  const j = await r.json();
+  if (!j.ok || !j.translation) throw new Error('translate failed');
+  onChunk(j.translation);
+  return j.translation;
+}
+
+/* ---------- 语音识别(浏览器自带) ---------- */
+let spec = null; // 实时草稿翻译 { src, ctrl, onDone }
+
+function removeDraft() {
+  const d = $('captions').querySelector('[data-id="draft"]');
+  if (d) d.remove();
+}
+function showDraft(partial) {
+  let d = $('captions').querySelector('[data-id="draft"]');
+  if (!d) {
+    d = document.createElement('div');
+    d.className = 'bub me';
+    d.dataset.id = 'draft';
+    d.innerHTML = '<div class="who">' + t('live') + '</div><div class="t">…</div>';
+    $('captions').appendChild(d);
+  }
+  d.querySelector('.t').textContent = partial;
+  scrollCaptionsToBottom();
+}
+function abortSpec() {
+  if (spec) {
+    try { spec.ctrl.abort(); } catch (e) {}
+    spec = null;
+  }
+  removeDraft();
+}
+// 说话过程中就翻译 interim 文本并流式显示在草稿气泡里
+function startSpec(text) {
+  if (spec && spec.src === text) return;
+  abortSpec();
+  const ctrl = new AbortController();
+  spec = { src: text, ctrl };
+  let lastSend = 0;
+  translateStream(text, (partial) => {
+    const now = Date.now();
+    if (now - lastSend < 150) return;
+    lastSend = now;
+    showDraft(partial);
+  }, ctrl.signal).then((full) => {
+    if (spec && spec.src === text) {
+      showDraft(full);
+      const cb = spec.onDone;
+      spec = null;
+      if (cb) cb(full);
+    }
+  }).catch(() => { /* 被新草稿取代或句子已定稿 */ });
+}
+
+
+function startAsr() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    $('asrHint').hidden = false;
+    $('asrHint').textContent = t('asrUnsupported');
+    return;
+  }
+  const sid = ++recSessionId; // 新会话;旧会话的 onend 检测到代号不匹配就彻底停止
+  try { recognition = new SR(); } catch (e) { return; }
+  recognition.lang = LANG_BCP47[myLang] || 'en-US';
+  // 等一句话说完(停顿)再翻译整句:continuous=false,识别到停顿即结束会话,
+  // onend 里把整句作为一条字幕翻译,绝不分段重复。
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  let pendingFinal = '';
+  let lastTranslated = '';
+  const processSentence = (text) => {
+    const t = text.trim();
+    if (!t) return;
+    // 防重复:与上一句相同、或互为前缀(会话重启重发)都跳过
+    if (t === lastTranslated) return;
+    if (lastTranslated &&
+        (t.startsWith(lastTranslated) || lastTranslated.startsWith(t))) return;
+    lastTranslated = t;
+    seq += 1;
+    const curSeq = seq;
+    const id = myUserId + '_' + curSeq;
+    // 草稿翻译的原文正好是整句 → 草稿转正,不等新的翻译请求
+    if (spec && spec.src === t) {
+      spec.onDone = (full) => {
+        sendCaption('final', t, full);
+        updateCaption(id, t, full, true);
+      };
+      sendCaption('update', t, '');
+      addCaption(id, myUserId, t, '', false);
+      const d = $('captions').querySelector('[data-id="draft"]');
+      if (d) {
+        updateCaption(id, t, d.querySelector('.t').textContent, false);
+        d.remove();
+      }
+      return;
+    }
+    abortSpec();
+    sendCaption('update', t, '');
+    addCaption(id, myUserId, t, '', false);
+    const ctrl = new AbortController();
+    let lastSend = 0;
+    translateStream(t, (partial) => {
+      const now = Date.now();
+      if (now - lastSend < 150) return; // 150ms 节流
+      lastSend = now;
+      if (seq === curSeq) sendCaption('update', t, partial);
+      updateCaption(id, t, partial, false);
+    }, ctrl.signal).then((fullT) => {
+      sendCaption('final', t, fullT);
+      updateCaption(id, t, fullT, true);
+    }).catch(() => {
+      sendCaption('final', t, '');
+      updateCaption(id, t, '', true);
+    });
+  };
+
+  recognition.onresult = (ev) => {
+    let finalText = '', interim = '';
+    for (let i = 0; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+    }
+    if (finalText) pendingFinal = finalText;
+    if (interim) {
+      $('asrHint').hidden = false;
+      $('asrHint').textContent = t('recognizing') + interim;
+      // 实时草稿翻译:中文 6 字 / 英文 24 字符起,明显变长才重启请求
+      const it = interim.trim();
+      const minLen = myLang === 'zh' ? 6 : 24;
+      if (it.length >= minLen &&
+          (!spec || spec.src.length * 1.3 < it.length)) {
+        startSpec(it);
+      }
+    }
+  };
+  recognition.onerror = (ev) => {
+    if (ev.error === 'not-allowed') {
+      recognizing = false;
+      $('asrHint').hidden = false;
+      $('asrHint').textContent = t('asrDenied');
+    }
+  };
+  recognition.onend = () => {
+    // 已被新会话取代(如重连后再次触发):旧会话彻底退出,不再监听、不再发送
+    if (recSessionId !== sid) return;
+    // 一句说完:整句翻译一次
+    if (pendingFinal) {
+      processSentence(pendingFinal);
+      pendingFinal = '';
+    }
+    if (recognizing && inCall) {
+      try { recognition.start(); } catch (e) { /* 重新开始听下一句 */ }
+    }
+  };
+  recognizing = true;
+  try { recognition.start(); } catch (e) { recognizing = false; }
+}
+
+/* ---------- 通话小窗(Document PiP,Chrome 116+):切到小窗继续视频通话 ---------- */
+
+/* ---------- 本地小窗:拖动 + 隐藏/显示 ---------- */
+function initPip() {
+  const pip = $('local-video');
+  const stage = $('stage');
+  // 默认位置:右下角
+  const place = () => {
+    pip.style.left = (stage.clientWidth - pip.offsetWidth - 12) + 'px';
+    pip.style.top = '12px';
+  };
+  place();
+  window.addEventListener('resize', place);
+  let drag = null;
+  pip.addEventListener('pointerdown', (e) => {
+    drag = { sx: e.clientX, sy: e.clientY, lx: pip.offsetLeft, ly: pip.offsetTop };
+    try { pip.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  pip.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const nl = Math.max(4, Math.min(stage.clientWidth - pip.offsetWidth - 4,
+      drag.lx + e.clientX - drag.sx));
+    const nt = Math.max(4, Math.min(stage.clientHeight - pip.offsetHeight - 4,
+      drag.ly + e.clientY - drag.sy));
+    pip.style.left = nl + 'px';
+    pip.style.top = nt + 'px';
+  });
+  const endDrag = () => { drag = null; };
+  pip.addEventListener('pointerup', endDrag);
+  pip.addEventListener('pointercancel', endDrag);
+  $('pipClose').addEventListener('click', () => {
+    pip.style.display = 'none';
+    $('showSelf').hidden = false;
+  });
+  $('showSelf').addEventListener('click', () => {
+    pip.style.display = 'block';
+    $('showSelf').hidden = true;
+  });
+}
+function resetPip() {
+  const pip = $('local-video');
+  pip.style.display = 'block';
+  $('showSelf').hidden = true;
+}
+
+/* ---------- 事件绑定 / 自动重连 / 输出设备 ---------- */
+let currentRoom = '';
+let lastConnState = '';
+let autoRejoining = false;
+let lastDisconnectAt = 0; // 断线时刻;持续 4 秒以上才允许自动重连
+let lastRejoinAt = 0;
+let remoteVideoSeen = false;
+let videoWaitTimer = null;
+function showVideoHint(text) {
+  let el = document.getElementById('videoHint');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'videoHint';
+    el.style.cssText = 'position:absolute;left:12px;right:12px;bottom:14px;z-index:20;' +
+      'background:rgba(0,0,0,.65);color:#fff;font-size:13px;padding:8px 12px;' +
+      'border-radius:8px;text-align:center;pointer-events:none;';
+    const stage = document.getElementById('stage');
+    if (stage) stage.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.display = 'block';
+}
+function hideVideoHint() {
+  const el = document.getElementById('videoHint');
+  if (el) el.style.display = 'none';
+}
+function bindTrtcEvents() {
+  trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, ({ userId }) => {
+    $('remoteName').textContent = userId;
+    $('noRemote').style.display = 'none';
+    // 双方电话接通:开始计时 + 翻译功能此刻才启用
+    startCallTimer();
+    startAsr();
+    // 视频模式诊断:10 秒内没收到对方视频,提示对方摄像头可能没开
+    remoteVideoSeen = false;
+    hideVideoHint();
+    if (videoWaitTimer) clearTimeout(videoWaitTimer);
+    videoWaitTimer = setTimeout(() => {
+      if (!remoteVideoSeen && inCall && callMode === 'video') {
+        showVideoHint(t('remoteVideoMissing'));
+      }
+    }, 10000);
+  });
+  trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, ({ userId, streamType }) => {
+    // 单一远端画面,统一渲染(感知小窗切换状态,避免两路流挤同一容器)
+    remoteVideoSeen = true;
+    hideVideoHint();
+    pipUserId = userId;
+    pipStreamType = streamType;
+    trtc.startRemoteVideo({
+      userId, streamType,
+      view: swapped ? 'local-video' : 'remoteArea',
+      option: { small: qIdx === 0 },
+    }).catch((e) => console.warn('startRemoteVideo fail', e));
+  });
+  trtc.on(TRTC.EVENT.REMOTE_VIDEO_UNAVAILABLE, () => {
+    // 对方关摄像头:恢复"等待对方"提示并清理状态
+    $('noRemote').style.display = 'flex';
+    hideVideoHint();
+    pipUserId = null;
+    pipStreamType = null;
+  });
+  trtc.on(TRTC.EVENT.CUSTOM_MESSAGE, onRemoteCaption);
+  // 连接状态变化:断线只提示重连,绝不自动挂断
+  trtc.on(TRTC.EVENT.CONNECTION_STATE_CHANGED, (ev) => {
+    lastConnState = ev.state || '';
+    if (ev.state === 'DISCONNECTED' && inCall) {
+      lastDisconnectAt = Date.now();
+      showReconnectOverlay();
+      // 断线持续 5 秒仍未恢复且页面在前台:自动重进房恢复通话
+      setTimeout(() => {
+        if (inCall && lastConnState === 'DISCONNECTED' &&
+            document.visibilityState === 'visible' && currentRoom) {
+          autoRejoin(currentRoom);
+        }
+      }, 5000);
+    }
+    if (ev.state === 'CONNECTED' && inCall) {
+      lastDisconnectAt = 0;
+      hideReconnectOverlay();
+    }
+  });
+  trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, ({ userId }) => {
+    $('remoteName').textContent = t('peerLeft');
+    $('noRemote').style.display = 'flex';
+    hideVideoHint();
+    pipUserId = null;
+    pipStreamType = null;
+  });
+}
+
+// 输出设备:有蓝牙耳机时自动切过去;没有蓝牙/蓝牙断开时用系统默认外放,
+// 绝不影响正常使用。手动选过的设备会被记住。
+async function autoSelectSpeaker() {
+  if (!trtc || !trtc.getSpeakerList || !trtc.setCurrentSpeaker) return;
+  try {
+    const list = await trtc.getSpeakerList();
+    if (!list || !list.length) return;
+    let saved = '';
+    try { saved = sessionStorage.getItem('lbSpk') || ''; } catch (e) {}
+    const pick = list.find((d) => d.deviceId === saved) ||
+      list.find((d) => /bluetooth|蓝牙|airpods|earbuds|headset|耳机/i.test(String(d.label || '')));
+    if (pick && pick.deviceId) {
+      await trtc.setCurrentSpeaker({ deviceId: pick.deviceId });
+    } else if (saved && list[0] && list[0].deviceId) {
+      // 之前选过的设备(如蓝牙耳机)已经不在了:回到系统默认外放,并清掉记忆
+      try { await trtc.setCurrentSpeaker({ deviceId: list[0].deviceId }); } catch (e) {}
+      try { sessionStorage.removeItem('lbSpk'); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+// 切后台/页面重载后自动重连:同一 userId 重复消费同一令牌(服务端允许同人重连),
+// 房主点击挂断销毁链接后,重连会失败并回到加入页
+async function autoRejoin(roomStr) {
+  if (autoRejoining) return;
+  if (Date.now() - lastRejoinAt < 8000) return; // 防抖:8 秒内不重复重连
+  lastRejoinAt = Date.now();
+  autoRejoining = true;
+  $('joinBtn').disabled = true;
+  $('joinBtn').textContent = '重连中…';
+  try {
+    const cr = await fetch(SERVER_URL + '/invite-consume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken, userId: myUserId, room: roomStr }),
+    });
+    const cj = await cr.json();
+    if (!cj.ok) {
+      // 房主已挂断,链接已销毁
+      inCall = false;
+      currentRoom = '';
+      $('roomBadge').hidden = true;
+      $('joinErr').textContent = t('inviteBad');
+      $('callScreen').classList.remove('active');
+      $('joinScreen').classList.add('active');
+      return;
+    }
+    if (!trtc) {
+      const st = await fetch(SERVER_URL + '/status').then((r) => r.json()).catch(() => ({}));
+      SDK_APP_ID = st.sdkAppId || SDK_APP_ID || 1600171593;
+      trtc = TRTC.create();
+      bindTrtcEvents();
+    } else {
+      // 复用实例重进:必须先彻底退出旧会话,否则画面/声音起不来
+      try { await trtc.exitRoom(); } catch (e) {}
+      try { await trtc.stopLocalVideo(); } catch (e) {}
+      try { await trtc.stopLocalAudio(); } catch (e) {}
+    }
+    const userSig = await genUserSig(myUserId);
+    await trtc.enterRoom({
+      sdkAppId: SDK_APP_ID,
+      userId: myUserId,
+      userSig,
+      strRoomId: roomStr,
+      scene: TRTC.TYPE.SCENE_RTC,
+      enableAutoPlayDialog: true,
+    });
+    if (callMode === 'video') {
+      $('camBtn').style.display = '';
+      $('flipBtn').style.display = '';
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
+    } else {
+      $('camBtn').style.display = 'none';
+      $('flipBtn').style.display = 'none';
+    }
+    await trtc.startLocalAudio();
+    if (!micOn) { try { trtc.updateLocalAudio({ mute: true }); } catch (e) {} }
+    await autoSelectSpeaker();
+    inCall = true;
+    currentRoom = roomStr;
+    $('roomBadge').textContent = t('roomTag') + ' ' + roomStr;
+    $('roomBadge').hidden = false;
+    lastConnState = '';
+    hideReconnectOverlay();
+    $('joinScreen').classList.remove('active');
+    $('callScreen').classList.add('active');
+    requestWakeLock();
+  } catch (e) {
+    console.error(e);
+    inCall = false;
+    currentRoom = '';
+    $('roomBadge').hidden = true;
+    if (trtc) { try { trtc.destroy(); } catch (x) {} trtc = null; }
+    $('joinErr').textContent = t('errJoin');
+    $('callScreen').classList.remove('active');
+    $('joinScreen').classList.add('active');
+  } finally {
+    autoRejoining = false;
+    $('joinBtn').disabled = false;
+    $('joinBtn').textContent = '进入房间';
+  }
+}
+
+/* ---------- 进房/离房 ---------- */
+$('joinBtn').addEventListener('click', async () => {
+  const room = ($('room').value || '').trim();
+  const name = ($('name').value || '').trim();
+  myLang = $('lang').value;
+  // 网页端只能受邀加入:没有有效邀请令牌一律拒绝
+  if (!inviteToken || !joinAllowed) {
+    $('joinErr').textContent = t('needInvite');
+    return;
+  }
+  // 模式拦截(服务端 consume 返回权威结果;此处先做本地预检)
+  if (hostMode && callMode !== hostMode) {
+    $('joinErr').textContent = t('modeMismatch')
+      .replace('{m}', hostMode === 'voice' ? t('voiceCall') : t('videoCall'));
+    return;
+  }
+  myTarget = $('targetLang').value || (myLang === 'zh' ? 'en' : 'zh');
+  if (myTarget === myLang) myTarget = myLang === 'zh' ? 'en' : 'zh';
+  $('joinErr').textContent = '';
+  if (!/^[A-Za-z0-9_-]{5,32}$/.test(room)) {
+    $('joinErr').textContent = t('errRoom'); return;
+  }
+  if (!name) { $('joinErr').textContent = t('errName'); return; }
+  // 同一会话内复用 userId(重连刷新后同用户可复用已消费的令牌)
+  let savedUid = '';
+  try { savedUid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
+  myUserId = savedUid || name + '_' + Math.floor(Math.random() * 90000 + 10000);
+  try { sessionStorage.setItem('lbUserId', myUserId); } catch (e) {}
+  // 令牌一次性消费:已被其他网页端用掉则拒绝(网页↔网页通话被阻断)
+  try {
+    const cr = await fetch(SERVER_URL + '/invite-consume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken, userId: myUserId, room: room }),
+    });
+    const cj = await cr.json();
+    if (!cj.ok) {
+      if (cj.error === 'wrong room') {
+        $('joinErr').textContent = t('roomWrong');
+      } else if (cj.error === 'used') {
+        $('joinErr').textContent = t('inviteUsed');
+      } else {
+        $('joinErr').textContent = t('inviteBad');
+      }
+      return;
+    }
+  } catch (e) {
+    $('joinErr').textContent = t('errNet');
+    return;
+  }
+  $('joinBtn').disabled = true;
+  $('joinBtn').textContent = '进入中…';
+  try {
+    const st = await fetch(SERVER_URL + '/status').then((r) => r.json()).catch(() => ({}));
+    SDK_APP_ID = st.sdkAppId || 1600171593;
+    const userSig = await genUserSig(myUserId);
+    trtc = TRTC.create();
+    bindTrtcEvents();
+    await trtc.enterRoom({
+      sdkAppId: SDK_APP_ID,
+      userId: myUserId,
+      userSig,
+      strRoomId: room,
+      scene: TRTC.TYPE.SCENE_RTC,
+      enableAutoPlayDialog: true,
+    });
+    // 模式必须与房主一致(邀请链接携带房主模式),选错拒绝加入
+    if (hostMode && callMode !== hostMode) {
+      $('joinErr').textContent = t('modeMismatch')
+        .replace('{m}', hostMode === 'voice' ? t('voiceCall') : t('videoCall'));
+      return;
+    }
+    if (callMode === 'video') {
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
+    } else {
+      $('camBtn').style.display = 'none';
+      $('flipBtn').style.display = 'none';
+    }
+    await trtc.startLocalAudio();
+    await autoSelectSpeaker();
+    inCall = true;
+    currentRoom = room;
+    $('roomBadge').textContent = t('roomTag') + ' ' + room;
+    $('roomBadge').hidden = false;
+    try {
+      sessionStorage.setItem('lbRoom', room);
+      sessionStorage.setItem('lbCallMode', callMode);
+      sessionStorage.setItem('lbAutoRejoin', '1');
+    } catch (e) {}
+    $('joinScreen').classList.remove('active');
+    $('callScreen').classList.add('active');
+    requestWakeLock();
+  } catch (e) {
+    console.error(e);
+    $('joinErr').textContent = t('errJoin') + (e && e.message ? e.message : e) + t('errJoinHint');
+    if (trtc) { try { trtc.destroy(); } catch (x) {} trtc = null; }
+  } finally {
+    $('joinBtn').disabled = false;
+    $('joinBtn').textContent = '进入房间';
+  }
+});
+
+$('spkBtn').addEventListener('click', async () => {
+  if (!trtc || !trtc.getSpeakerList || !trtc.setCurrentSpeaker) return;
+  try {
+    const list = await trtc.getSpeakerList();
+    if (!list || !list.length) return;
+    const labels = list.map((d, i) => (i + 1) + '. ' + (d.label || d.deviceId));
+    const pick = prompt('选择输出设备(输入序号):\n' + labels.join('\n'));
+    const idx = parseInt(pick, 10) - 1;
+    if (idx >= 0 && idx < list.length && list[idx].deviceId) {
+      await trtc.setCurrentSpeaker({ deviceId: list[idx].deviceId });
+      try { sessionStorage.setItem('lbSpk', list[idx].deviceId); } catch (e) {}
+    }
+  } catch (e) {}
+});
+$('micBtn').addEventListener('click', () => {
+  micOn = !micOn;
+  $('micBtn').classList.toggle('off', !micOn);
+  $('micIcon').textContent = micOn ? 'mic' : 'mic_off';
+  if (trtc) {
+    if (trtc.updateLocalAudio) trtc.updateLocalAudio({ mute: !micOn });
+    else if (trtc.muteLocalAudio) trtc.muteLocalAudio(!micOn);
+  }
+});
+$('camBtn').addEventListener('click', () => {
+  camOn = !camOn;
+  $('camBtn').classList.toggle('off', !camOn);
+  $('camIcon').textContent = camOn ? 'videocam' : 'videocam_off';
+  if (trtc) {
+    if (trtc.updateLocalVideo) trtc.updateLocalVideo({ mute: !camOn });
+    else if (trtc.muteLocalVideo) trtc.muteLocalVideo(!camOn);
+  }
+});
+let frontCam = true;
+let camIdx = -1;
+$('flipBtn').addEventListener('click', async () => {
+  if (!trtc) return;
+  try {
+    const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    if (!isMobile && TRTC.getCameraList) {
+      const cams = await TRTC.getCameraList();
+      if (cams && cams.length > 1) {
+        camIdx = (camIdx + 1) % cams.length;
+        await trtc.updateLocalVideo({ option: { cameraId: cams[camIdx].deviceId } });
+        return;
+      }
+    }
+    frontCam = !frontCam;
+    await trtc.updateLocalVideo({ option: { useFrontCamera: frontCam } });
+  } catch (e) {
+    console.warn('flip camera failed', e);
+  }
+});
+// 清晰度切换:调节「自己看到的对方画面」——流畅(小流)/ 高清(主路)
+$('qBtn').addEventListener('click', async () => {
+  if (!hostQualityAuth) return;
+  qIdx = (qIdx + 1) % 3;
+  $('qLabel').textContent = t('ql')[qIdx];
+  try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
+  if (!trtc) return;
+  // 自己推流跟随档位(超清升 1080P,其余 720P;小流始终发布)
+  try {
+    await trtc.updateLocalVideo({
+      option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' },
+    });
+  } catch (e) { console.warn('update local quality failed', e); }
+  if (!pipUserId) return; // 对方未进房时记住档位,进房后生效
+  const opt = { small: qIdx === 0 };
+  try {
+    await trtc.updateRemoteVideo({
+      userId: pipUserId, streamType: pipStreamType, option: opt,
+    });
+  } catch (e) {
+    console.warn('update remote quality failed, rebinding', e);
+    try {
+      await trtc.startRemoteVideo({
+        userId: pipUserId, streamType: pipStreamType,
+        view: swapped ? 'local-video' : 'remoteArea',
+        option: opt,
+      });
+    } catch (e2) { console.warn('rebind remote video failed', e2); }
+  }
+});
+function showReconnectOverlay() {
+  let ov = document.getElementById('reconnOverlay');
+  if (ov) { ov.style.display = 'flex'; return; }
+  ov = document.createElement('div');
+  ov.id = 'reconnOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.75);' +
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;';
+  ov.innerHTML =
+    '<div style="color:#fff;font-size:16px;">网络断开,通话未结束</div>' +
+    '<button id="reconnBtn" style="background:#00897b;color:#fff;border:0;' +
+    'border-radius:22px;padding:10px 26px;font-size:15px;">重新连接</button>' +
+    '<button id="reconnLeave" style="background:#c62828;color:#fff;border:0;' +
+    'border-radius:22px;padding:10px 26px;font-size:15px;">挂断</button>';
+  document.body.appendChild(ov);
+  ov.querySelector('#reconnBtn').addEventListener('click', () => location.reload());
+  ov.querySelector('#reconnLeave').addEventListener('click', () => $('leaveBtn').click());
+}
+function hideReconnectOverlay() {
+  const ov = document.getElementById('reconnOverlay');
+  if (ov) ov.style.display = 'none';
+}
+
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && inCall) {
+    requestWakeLock();
+    // 后台期间连接断掉:断线持续 4 秒以上才自动重连(避免瞬时波动误触发)
+    if (trtc && lastConnState === 'DISCONNECTED' && currentRoom &&
+        lastDisconnectAt > 0 && Date.now() - lastDisconnectAt > 4000) {
+      autoRejoin(currentRoom);
+    }
+  }
+});
+$('leaveBtn').addEventListener('click', async () => {
+  inCall = false;
+  recognizing = false;
+  abortSpec();
+  currentRoom = '';
+  try {
+    sessionStorage.removeItem('lbRoom');
+    sessionStorage.removeItem('lbCallMode');
+    sessionStorage.removeItem('lbAutoRejoin');
+  } catch (e) {}
+  if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
+  if (videoWaitTimer) { clearTimeout(videoWaitTimer); videoWaitTimer = null; }
+  hideVideoHint();
+  callConnected = false;
+  callSeconds = 0;
+  swapped = false;
+  $('callTimer').hidden = true;
+  $('callTimer').textContent = '00:00:00';
+  $('roomBadge').hidden = true;
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} }
+  $('camBtn').style.display = '';
+  $('flipBtn').style.display = '';
+  // 邀请链接作废上报(挂断即销毁)
+  const invToken = new URLSearchParams(location.search).get('invite');
+  if (invToken) {
+    fetch(SERVER_URL + '/invite-revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: invToken }),
+    }).catch(() => {});
+  }
+  if (recognition) { try { recognition.stop(); } catch (e) {} }
+  if (trtc) {
+    try { await trtc.exitRoom(); } catch (e) {}
+    try { trtc.destroy(); } catch (e) {}
+    trtc = null;
+  }
+  captionMap.clear();
+  $('captions').innerHTML = '';
+  $('remoteName').textContent = t('peer');
+  $('noRemote').style.display = 'flex';
+  $('asrHint').hidden = true;
+  $('callScreen').classList.remove('active');
+  $('joinScreen').classList.add('active');
+});
+</script>
+</div>
+
+
+</body>
+</html>
