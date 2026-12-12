@@ -651,6 +651,7 @@ const UI = {
     inviteBad: '邀请链接无效或已过期', inviteOk: '邀请模式 · 房间已自动填入',
     needInvite: '请通过房主发送的邀请链接进入(网页端只能受邀加入)',
     inviteUsed: '该链接已被使用,请联系房主重新生成',
+    inviteRevoked: '该链接已销毁(房主已挂断),请联系房主重新发起通话',
     errNet: '网络异常,请稍后重试',
     roomWrong: '房间号错误,请核对房主发给你的房间号',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
@@ -688,6 +689,7 @@ const UI = {
     inviteBad: 'Invite link invalid or expired', inviteOk: 'Invite mode · room prefilled',
     needInvite: 'Please enter via the invite link from the host (web is invite-only)',
     inviteUsed: 'This link has already been used. Ask the host for a new one.',
+    inviteRevoked: 'This link has been destroyed (the host hung up). Ask the host to start a new call.',
     errNet: 'Network error, please try again later',
     roomWrong: 'Wrong room number. Please check the number the host sent you.',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
@@ -829,6 +831,7 @@ $('unlockBtn').addEventListener('click', async () => {
   const room = qs.get('room');
   if (!token && !room) return;
   if (token) {
+    let errText = t('inviteBad');
     try {
       // 带上本会话 userId:同一用户刷新/重进不会被判为"已被使用"
       let uid = '';
@@ -865,9 +868,13 @@ $('unlockBtn').addEventListener('click', async () => {
         }
         return;
       }
+      if (j.error === 'used') errText = t('inviteUsed');
+      else if (j.error === 'revoked') errText = t('inviteRevoked');
     } catch (e) {}
-    // 令牌无效/过期:留在密码页并提示
-    $('lockErr').textContent = t('inviteBad');
+    // 令牌无效/已用/已销毁:强制回到解锁页显示具体原因(即使本会话曾解锁)
+    $('lockErr').textContent = errText;
+    $('joinScreen').classList.remove('active');
+    $('lockScreen').classList.add('active');
     return;
   }
   if (room && /^\d+$/.test(room)) {
