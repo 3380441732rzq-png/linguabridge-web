@@ -841,7 +841,7 @@ $('unlockBtn').addEventListener('click', async () => {
         hostQualityAuth = j.qualityAuth === true;
         $('qBtn').style.display = hostQualityAuth ? '' : 'none';
         if (!hostQualityAuth) {
-          qIdx = 1; // 未授权固定 720P
+          qIdx = 0; // 未授权固定 480P(省套餐流量)
           $('qLabel').textContent = t('ql')[qIdx];
           try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
         }
@@ -1001,7 +1001,7 @@ let seq = 0;
 let recognition = null;
 let recognizing = false;
 let recSessionId = 0; // 识别会话代号:重连后旧会话自动作废,防止同一句话翻译两遍
-let qIdx = 1; // 观看清晰度:0=流畅(小流) 1=高清(720P) 2=超清(1080P)
+let qIdx = 0; // 观看清晰度:0=标清480P(默认) 1=高清(720P) 2=超清(1080P)
 try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
 const captionMap = new Map();   // id -> {target, speaker}
 const MAX_CAPTIONS = 200;
@@ -1508,6 +1508,23 @@ function bindTrtcEvents() {
     hideVideoHint();
     pipUserId = null;
     pipStreamType = null;
+    // 房主挂断=链接销毁:3 秒后确认,已销毁则强制结束通话(双方一起挂断)
+    if (inviteToken) {
+      setTimeout(async () => {
+        if (!inCall) return;
+        try {
+          let uid = '';
+          try { uid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
+          const r = await fetch(SERVER_URL + '/invite-info?token=' +
+            encodeURIComponent(inviteToken) + '&userId=' + encodeURIComponent(uid));
+          const j = await r.json();
+          if (!j.ok && (j.error === 'revoked' || j.error === 'used' ||
+              j.error === 'expired' || j.error === 'invalid token')) {
+            $('leaveBtn').click(); // 完整挂断流程:退房+清理状态
+          }
+        } catch (e) { /* 网络异常时不强制,保留等待状态 */ }
+      }, 3000);
+    }
   });
 }
 
@@ -1581,8 +1598,8 @@ async function autoRejoin(roomStr) {
     if (callMode === 'video') {
       $('camBtn').style.display = '';
       $('flipBtn').style.display = '';
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1689,8 +1706,8 @@ $('joinBtn').addEventListener('click', async () => {
       return;
     }
     if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1782,7 +1799,7 @@ $('qBtn').addEventListener('click', async () => {
   // 自己推流跟随档位(超清升 1080P,其余 720P;小流始终发布)
   try {
     await trtc.updateLocalVideo({
-      option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' },
+      option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' },
     });
   } catch (e) { console.warn('update local quality failed', e); }
   if (!pipUserId) return; // 对方未进房时记住档位,进房后生效
