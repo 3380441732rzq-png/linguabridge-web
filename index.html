@@ -890,6 +890,7 @@ let myTarget = 'en';
 let callSeconds = 0;
 let callTimerInt = null;
 let callConnected = false;
+let callStartAt = 0; // 通话开始时间戳(计时持久化,重载后接着走)
 let swapped = false; // false=对方大自己小;true=自己大对方小(点小窗切换)
 let pipUserId = null; // 远端用户(小窗切换复用)
 let pipStreamType = null;
@@ -960,9 +961,19 @@ async function toggleSwap() {
 function startCallTimer() {
   if (callConnected) return;
   callConnected = true;
+  // 通话开始时间戳持久化:页面重载/自动重连后,计时接着走,不重新开始
+  let s = 0;
+  try { s = parseInt(sessionStorage.getItem('lbCallStartTs'), 10) || 0; } catch (e) {}
+  if (!s) {
+    s = Date.now();
+    try { sessionStorage.setItem('lbCallStartTs', String(s)); } catch (e) {}
+  }
+  callStartAt = s;
+  callSeconds = Math.max(0, Math.floor((Date.now() - callStartAt) / 1000));
   $('callTimer').hidden = false;
+  $('callTimer').textContent = fmtCallTime();
   callTimerInt = setInterval(() => {
-    callSeconds++;
+    callSeconds = Math.max(0, Math.floor((Date.now() - callStartAt) / 1000));
     $('callTimer').textContent = fmtCallTime();
   }, 1000);
 }
@@ -1869,6 +1880,7 @@ $('leaveBtn').addEventListener('click', async () => {
     sessionStorage.removeItem('lbRoom');
     sessionStorage.removeItem('lbCallMode');
     sessionStorage.removeItem('lbAutoRejoin');
+    sessionStorage.removeItem('lbCallStartTs');
   } catch (e) {}
   if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
   if (videoWaitTimer) { clearTimeout(videoWaitTimer); videoWaitTimer = null; }
