@@ -484,28 +484,6 @@
 <body>
 
 <!-- 访问密码页 -->
-<div class="screen" id="lockScreen">
-  <div class="card">
-    <div class="langbar"><button id="langToggle1">🌐 EN</button></div>
-    <div class="badge"><span class="dot"></span><span id="lockBadge">安全加密通道</span></div>
-    <div class="logo">译</div>
-    <h1 id="lockTitle">语桥 LinguaBridge</h1>
-    <div class="sub" id="lockSub">受密码保护的通话页面。请输入访问密码(由对方私下提供)。</div>
-    <label for="pw" id="pwLabel">访问密码</label>
-    <div class="pwWrap">
-      <span class="pwIcon">🔒</span>
-      <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
-      <button type="button" class="eyeBtn" id="pwEye" title="显示/隐藏">👁</button>
-    </div>
-    <div class="err" id="lockErr"></div>
-    <button class="btn" id="unlockBtn">解锁进入</button>
-    <div class="tip" id="lockTip">
-      密码错误将无法使用此页面。<br>
-      解锁后密钥仅在本地内存中解密使用,页面本身不含明文密钥。
-    </div>
-  </div>
-</div>
-
 <!-- 加入页 -->
 <div class="screen active" id="joinScreen">
   <div class="langbar"><button id="langToggle2">🌐 EN</button></div>
@@ -637,7 +615,6 @@ const $ = (id) => document.getElementById(id);
 // 安全设计(2026-12-07 起):页面零密钥。UserSig 由云函数签发、
 // 翻译经云函数代理。访问密码仅做哈希比对(页面不含任何敏感数据)。
 const SERVER_URL = 'https://1527716953-5azliv8hx1.ap-guangzhou.tencentscf.com';
-const PW_HASH = '5e90d2eaf9a4e901cf824d1e30a271112e1e3800c76a908bc7085afaa5ecef0e';
 const CMD_CAPTION = 1;
 
 let SDK_APP_ID = 0;
@@ -651,7 +628,6 @@ const UI = {
     inviteBad: '邀请链接无效或已过期', inviteOk: '邀请模式 · 房间已自动填入',
     needInvite: '请通过房主发送的邀请链接进入(网页端只能受邀加入)',
     inviteUsed: '该链接已被使用,请联系房主重新生成',
-    inviteRevoked: '该链接已销毁(房主已挂断),请联系房主重新发起通话',
     errNet: '网络异常,请稍后重试',
     roomWrong: '房间号错误,请核对房主发给你的房间号',
     lockSub: '受密码保护的通话页面。请输入访问密码(由对方私下提供)。',
@@ -689,7 +665,6 @@ const UI = {
     inviteBad: 'Invite link invalid or expired', inviteOk: 'Invite mode · room prefilled',
     needInvite: 'Please enter via the invite link from the host (web is invite-only)',
     inviteUsed: 'This link has already been used. Ask the host for a new one.',
-    inviteRevoked: 'This link has been destroyed (the host hung up). Ask the host to start a new call.',
     errNet: 'Network error, please try again later',
     roomWrong: 'Wrong room number. Please check the number the host sent you.',
     lockSub: 'Password-protected call page. Enter the access password (shared with you privately).',
@@ -735,13 +710,6 @@ function saveUiLang() {
 }
 function applyUiLang() {
   document.title = t('joinTitle');
-  $('lockTitle').textContent = t('lockTitle');
-  $('lockBadge').textContent = t('lockBadge');
-  $('lockSub').textContent = t('lockSub');
-  $('pwLabel').textContent = t('pwLabel');
-  $('pw').placeholder = t('pwPh');
-  $('unlockBtn').textContent = t('unlock');
-  $('lockTip').textContent = t('lockTip');
   $('joinTitle').textContent = t('joinTitle');
   $('joinSub').textContent = t('joinSub');
   $('roomLabel').textContent = t('roomLabel');
@@ -799,31 +767,6 @@ async function sha256Hex(str) {
   return Array.from(new Uint8Array(buf))
     .map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-$('unlockBtn').addEventListener('click', async () => {
-  const pw = $('pw').value.trim();
-  if (!pw) { $('lockErr').textContent = t('errEmpty'); return; }
-  try {
-    const h = await sha256Hex(pw);
-    if (h !== PW_HASH) throw new Error('bad');
-  } catch (e) {
-    $('lockErr').textContent = t('errBad');
-    return;
-  }
-  // 同一标签页会话内记住解锁(重连刷新时免输密码;关标签页即失效)
-  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
-  $('lockScreen').classList.remove('active');
-  $('joinScreen').classList.add('active');
-  $('pw').value = '';
-});
-// 刷新后若本会话已解锁,直接跳过密码页
-(function autoUnlock() {
-  let unlocked = false;
-  try { unlocked = sessionStorage.getItem('lbUnlocked') === '1'; } catch (e) {}
-  if (!unlocked) return;
-  $('lockScreen').classList.remove('active');
-  $('joinScreen').classList.add('active');
-})();
-
 // 一次性邀请链接:?invite=TOKEN 免密码直接进加入页并预填房间号
 (async function checkInvite() {
   const qs = new URLSearchParams(location.search);
@@ -831,7 +774,6 @@ $('unlockBtn').addEventListener('click', async () => {
   const room = qs.get('room');
   if (!token && !room) return;
   if (token) {
-    let errText = t('inviteBad');
     try {
       // 带上本会话 userId:同一用户刷新/重进不会被判为"已被使用"
       let uid = '';
@@ -844,7 +786,7 @@ $('unlockBtn').addEventListener('click', async () => {
         hostQualityAuth = j.qualityAuth === true;
         $('qBtn').style.display = hostQualityAuth ? '' : 'none';
         if (!hostQualityAuth) {
-          qIdx = 0; // 未授权固定 480P(省套餐流量)
+          qIdx = 1; // 未授权固定 720P
           $('qLabel').textContent = t('ql')[qIdx];
           try { sessionStorage.setItem('lbQIdx', String(qIdx)); } catch (e) {}
         }
@@ -868,13 +810,9 @@ $('unlockBtn').addEventListener('click', async () => {
         }
         return;
       }
-      if (j.error === 'used') errText = t('inviteUsed');
-      else if (j.error === 'revoked') errText = t('inviteRevoked');
     } catch (e) {}
-    // 令牌无效/已用/已销毁:强制回到解锁页显示具体原因(即使本会话曾解锁)
-    $('lockErr').textContent = errText;
-    $('joinScreen').classList.remove('active');
-    $('lockScreen').classList.add('active');
+    // 令牌无效/过期:直接提示在加入页
+    $('joinErr').textContent = t('inviteBad');
     return;
   }
   if (room && /^\d+$/.test(room)) {
@@ -885,9 +823,7 @@ $('unlockBtn').addEventListener('click', async () => {
 // 邀请模式:仅免密码;房间号由访客手动输入(房主私下告知)
 function enterInviteMode(roomId) {
   if (roomId && /^\d+$/.test(roomId)) $('room').value = roomId;
-  $('lockScreen').classList.remove('active');
   $('joinScreen').classList.add('active');
-  try { sessionStorage.setItem('lbUnlocked', '1'); } catch (e) {}
 }
 
 let trtc = null;
@@ -897,7 +833,6 @@ let myTarget = 'en';
 let callSeconds = 0;
 let callTimerInt = null;
 let callConnected = false;
-let callStartAt = 0; // 通话开始时间戳(计时持久化,重载后接着走)
 let swapped = false; // false=对方大自己小;true=自己大对方小(点小窗切换)
 let pipUserId = null; // 远端用户(小窗切换复用)
 let pipStreamType = null;
@@ -968,19 +903,9 @@ async function toggleSwap() {
 function startCallTimer() {
   if (callConnected) return;
   callConnected = true;
-  // 通话开始时间戳持久化:页面重载/自动重连后,计时接着走,不重新开始
-  let s = 0;
-  try { s = parseInt(sessionStorage.getItem('lbCallStartTs'), 10) || 0; } catch (e) {}
-  if (!s) {
-    s = Date.now();
-    try { sessionStorage.setItem('lbCallStartTs', String(s)); } catch (e) {}
-  }
-  callStartAt = s;
-  callSeconds = Math.max(0, Math.floor((Date.now() - callStartAt) / 1000));
   $('callTimer').hidden = false;
-  $('callTimer').textContent = fmtCallTime();
   callTimerInt = setInterval(() => {
-    callSeconds = Math.max(0, Math.floor((Date.now() - callStartAt) / 1000));
+    callSeconds++;
     $('callTimer').textContent = fmtCallTime();
   }, 1000);
 }
@@ -1019,7 +944,7 @@ let seq = 0;
 let recognition = null;
 let recognizing = false;
 let recSessionId = 0; // 识别会话代号:重连后旧会话自动作废,防止同一句话翻译两遍
-let qIdx = 0; // 观看清晰度:0=标清480P(默认) 1=高清(720P) 2=超清(1080P)
+let qIdx = 1; // 观看清晰度:0=流畅(小流) 1=高清(720P) 2=超清(1080P)
 try { const _q = parseInt(sessionStorage.getItem('lbQIdx'), 10); if (_q >= 0 && _q <= 2) qIdx = _q; } catch (e) {}
 const captionMap = new Map();   // id -> {target, speaker}
 const MAX_CAPTIONS = 200;
@@ -1188,12 +1113,10 @@ function escapeHtml(s) {
 /* ---------- 翻译:云函数代理(页面零密钥) ---------- */
 async function translateStream(text, onChunk, signal) {
   const tgtName = LANG_NAMES[myTarget] || 'the other language';
-  const srcName = LANG_NAMES[myLang] || 'auto';
   const r = await fetch(SERVER_URL + '/translate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    // 严格按双方设置的语言对翻译(sourceLang→targetLang),服务端不自动检测
-    body: JSON.stringify({ text: text, sourceLang: srcName, targetLang: tgtName }),
+    body: JSON.stringify({ text: text, targetLang: tgtName }),
     signal,
   });
   if (!r.ok) throw new Error('translate http ' + r.status);
@@ -1201,41 +1124,6 @@ async function translateStream(text, onChunk, signal) {
   if (!j.ok || !j.translation) throw new Error('translate failed');
   onChunk(j.translation);
   return j.translation;
-}
-
-// 长句拆成两段并行翻译:短句响应更快,两段结果按顺序拼接,整句只发一次最终字幕
-function splitLongText(t) {
-  const th = (myLang === 'zh') ? 24 : 60; // 中文 24 字 / 英文 60 字符以上才分段
-  if (t.length <= th) return [t];
-  const from = Math.floor(t.length * 0.35);
-  const to = Math.floor(t.length * 0.75);
-  let cut = -1;
-  for (let i = to; i >= from; i--) {
-    if (/[。.!?;,:、,，]/.test(t[i])) { cut = i + 1; break; }
-  }
-  if (cut <= 0) {
-    cut = Math.floor(t.length / 2);
-    if (myLang !== 'zh') {
-      const sp = t.indexOf(' ', cut);
-      if (sp > 0 && sp < to) cut = sp + 1;
-    }
-  }
-  return [t.slice(0, cut).trim(), t.slice(cut).trim()].filter((s) => s.length > 0);
-}
-async function translateSentence(t, onChunk, signal) {
-  const segs = splitLongText(t);
-  if (segs.length === 1) {
-    const full = await translateStream(t, (p) => onChunk(p, false), signal);
-    return full;
-  }
-  const out = ['', ''];
-  await Promise.all(segs.map((s, i) =>
-    translateStream(s, (p) => {
-      out[i] = p;
-      onChunk((out[0] + (out[1] ? ' ' + out[1] : '')).trim(), false);
-    }, signal).then((full) => { out[i] = full; })
-  ));
-  return out.join(' ').trim();
 }
 
 /* ---------- 语音识别(浏览器自带) ---------- */
@@ -1334,7 +1222,7 @@ function startAsr() {
     addCaption(id, myUserId, t, '', false);
     const ctrl = new AbortController();
     let lastSend = 0;
-    translateSentence(t, (partial) => {
+    translateStream(t, (partial) => {
       const now = Date.now();
       if (now - lastSend < 150) return; // 150ms 节流
       lastSend = now;
@@ -1361,7 +1249,7 @@ function startAsr() {
       $('asrHint').textContent = t('recognizing') + interim;
       // 实时草稿翻译:中文 6 字 / 英文 24 字符起,明显变长才重启请求
       const it = interim.trim();
-      const minLen = myLang === 'zh' ? 4 : 12;
+      const minLen = myLang === 'zh' ? 6 : 24;
       if (it.length >= minLen &&
           (!spec || spec.src.length * 1.3 < it.length)) {
         startSpec(it);
@@ -1441,7 +1329,6 @@ let currentRoom = '';
 let lastConnState = '';
 let autoRejoining = false;
 let lastDisconnectAt = 0; // 断线时刻;持续 4 秒以上才允许自动重连
-let joinedAt = 0; // 进房成功时刻(抑制开局瞬时断线提示)
 let lastRejoinAt = 0;
 let remoteVideoSeen = false;
 let videoWaitTimer = null;
@@ -1505,8 +1392,7 @@ function bindTrtcEvents() {
     lastConnState = ev.state || '';
     if (ev.state === 'DISCONNECTED' && inCall) {
       lastDisconnectAt = Date.now();
-      // 刚进房 8 秒内的瞬时网络抖动不弹重连框(避免一进房就闪"网络断开")
-      if (Date.now() - joinedAt > 8000) showReconnectOverlay();
+      showReconnectOverlay();
       // 断线持续 5 秒仍未恢复且页面在前台:自动重进房恢复通话
       setTimeout(() => {
         if (inCall && lastConnState === 'DISCONNECTED' &&
@@ -1526,23 +1412,6 @@ function bindTrtcEvents() {
     hideVideoHint();
     pipUserId = null;
     pipStreamType = null;
-    // 房主挂断=链接销毁:3 秒后确认,已销毁则强制结束通话(双方一起挂断)
-    if (inviteToken) {
-      setTimeout(async () => {
-        if (!inCall) return;
-        try {
-          let uid = '';
-          try { uid = sessionStorage.getItem('lbUserId') || ''; } catch (e) {}
-          const r = await fetch(SERVER_URL + '/invite-info?token=' +
-            encodeURIComponent(inviteToken) + '&userId=' + encodeURIComponent(uid));
-          const j = await r.json();
-          if (!j.ok && (j.error === 'revoked' || j.error === 'used' ||
-              j.error === 'expired' || j.error === 'invalid token')) {
-            $('leaveBtn').click(); // 完整挂断流程:退房+清理状态
-          }
-        } catch (e) { /* 网络异常时不强制,保留等待状态 */ }
-      }, 3000);
-    }
   });
 }
 
@@ -1616,8 +1485,8 @@ async function autoRejoin(roomStr) {
     if (callMode === 'video') {
       $('camBtn').style.display = '';
       $('flipBtn').style.display = '';
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1626,7 +1495,6 @@ async function autoRejoin(roomStr) {
     if (!micOn) { try { trtc.updateLocalAudio({ mute: true }); } catch (e) {} }
     await autoSelectSpeaker();
     inCall = true;
-    joinedAt = Date.now();
     currentRoom = roomStr;
     $('roomBadge').textContent = t('roomTag') + ' ' + roomStr;
     $('roomBadge').hidden = false;
@@ -1724,8 +1592,8 @@ $('joinBtn').addEventListener('click', async () => {
       return;
     }
     if (callMode === 'video') {
-      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } });
-      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' } }); } catch (e) {}
+      await trtc.startLocalVideo({ view: 'local-video', option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } });
+      try { await trtc.updateLocalVideo({ option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' } }); } catch (e) {}
     } else {
       $('camBtn').style.display = 'none';
       $('flipBtn').style.display = 'none';
@@ -1733,7 +1601,6 @@ $('joinBtn').addEventListener('click', async () => {
     await trtc.startLocalAudio();
     await autoSelectSpeaker();
     inCall = true;
-    joinedAt = Date.now();
     currentRoom = room;
     $('roomBadge').textContent = t('roomTag') + ' ' + room;
     $('roomBadge').hidden = false;
@@ -1817,7 +1684,7 @@ $('qBtn').addEventListener('click', async () => {
   // 自己推流跟随档位(超清升 1080P,其余 720P;小流始终发布)
   try {
     await trtc.updateLocalVideo({
-      option: { profile: qIdx === 0 ? '480p' : (qIdx === 2 ? '1080p' : '720p'), small: '120p' },
+      option: { profile: qIdx === 2 ? '1080p' : '720p', small: '120p' },
     });
   } catch (e) { console.warn('update local quality failed', e); }
   if (!pipUserId) return; // 对方未进房时记住档位,进房后生效
@@ -1887,7 +1754,6 @@ $('leaveBtn').addEventListener('click', async () => {
     sessionStorage.removeItem('lbRoom');
     sessionStorage.removeItem('lbCallMode');
     sessionStorage.removeItem('lbAutoRejoin');
-    sessionStorage.removeItem('lbCallStartTs');
   } catch (e) {}
   if (callTimerInt) { clearInterval(callTimerInt); callTimerInt = null; }
   if (videoWaitTimer) { clearTimeout(videoWaitTimer); videoWaitTimer = null; }
